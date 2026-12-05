@@ -32,6 +32,40 @@ export class AuthService {
     this.write(USER_KEY, JSON.stringify(res.usuario));
   }
 
+  canView(screen: string): boolean {
+    return this.level(screen, 'ver');
+  }
+
+  canManage(screen: string): boolean {
+    return this.level(screen, 'gestionar');
+  }
+
+  private level(screen: string, action: string): boolean {
+    const u = this.userState();
+    return !!u && (u.nombre_rol === 'Administrador' || !!u.permisos?.includes(screen + ':' + action));
+  }
+
+  home(): string {
+    return ['/dashboard', '/arreglos', '/agenda', '/clientes', '/informes'].find(path => this.canView(path.slice(1))) ?? '/sin-acceso';
+  }
+
+  async refreshAccess(): Promise<boolean> {
+    const current = this.tokenState();
+    try {
+      const user = await firstValueFrom(this.http.get<ApiUsuario>(environment.apiUrl + '/auth/me'));
+      if (current !== this.tokenState()) return false;
+      this.userState.set(user);
+      this.write(USER_KEY, JSON.stringify(user));
+      return true;
+    } catch {
+      if (current === this.tokenState()) {
+        this.userState.set(null);
+        this.remove(USER_KEY);
+      }
+      return false;
+    }
+  }
+
   /** Pide el enlace de recuperación (el backend responde igual exista o no el correo). */
   async requestPasswordReset(correo: string): Promise<void> {
     await firstValueFrom(this.http.post(`${environment.apiUrl}/auth/olvide-contrasena`, { correo }));

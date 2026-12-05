@@ -1,3 +1,4 @@
+import { AuthService } from '../auth/auth.service';
 import { HttpClient } from '@angular/common/http';
 import { Injectable, inject, signal } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
@@ -15,6 +16,7 @@ export interface EmailNotification {
 /** Consume /api/arreglos. */
 @Injectable({ providedIn: 'root' })
 export class RepairService {
+  private readonly auth = inject(AuthService);
   private readonly http = inject(HttpClient);
   private readonly catalog = inject(CatalogService);
   private readonly url = `${environment.apiUrl}/arreglos`;
@@ -24,10 +26,12 @@ export class RepairService {
   readonly loading = signal(false);
 
   async load(): Promise<void> {
+    const token = this.auth.token();
+    this.repairsState.set([]);
     this.loading.set(true);
     try {
       const rows = await firstValueFrom(this.http.get<ApiArreglo[]>(this.url));
-      this.repairsState.set(rows.map(mapRepair));
+      if (this.auth.token() === token) this.repairsState.set(rows.map(mapRepair));
     } finally {
       this.loading.set(false);
     }

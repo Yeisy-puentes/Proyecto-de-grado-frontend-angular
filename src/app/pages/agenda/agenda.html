@@ -33,10 +33,10 @@
           @default { <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg> }
         }
       </ng-template>
-      <button type="button" class="btn btn--cyan btn--sm reminder-btn" aria-label="Nuevo recordatorio" (click)="openReminderModal()">
+      @if (access.canManage('agenda')) { <button type="button" class="btn btn--cyan btn--sm reminder-btn" aria-label="Nuevo recordatorio" (click)="openReminderModal()">
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
         <span class="reminder-btn__text">Recordatorio</span>
-      </button>
+      </button> }
     </div>
   </div>
 
@@ -125,10 +125,10 @@
               </button>
             }
           </div>
-          <button type="button" class="add-reminder-link" (click)="openReminderModal()">
+          @if (access.canManage('agenda')) { <button type="button" class="add-reminder-link" (click)="openReminderModal()">
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
             Agregar recordatorio
-          </button>
+          </button> }
         </div>
 
         <div class="u-stack-3">
@@ -212,15 +212,15 @@
                     @if (repair.status === 'pendiente' || repair.status === 'en_proceso') {
                       <div class="repair-card__actions">
                         @if (repair.status === 'pendiente') {
-                          <button type="button" class="repair-card__btn repair-card__btn--blue" [disabled]="changingId() === repair.id" (click)="changeStatus(repair, 'en_proceso')">
+                          @if (access.canManage('arreglos')) { <button type="button" class="repair-card__btn repair-card__btn--blue" [disabled]="changingId() === repair.id" (click)="changeStatus(repair, 'en_proceso')">
                             <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg>
                             Pasar a Taller
-                          </button>
+                          </button> }
                         }
-                        <button type="button" class="repair-card__btn repair-card__btn--green" [disabled]="changingId() === repair.id" (click)="changeStatus(repair, 'listo')">
+                        @if (access.canManage('arreglos')) { <button type="button" class="repair-card__btn repair-card__btn--green" [disabled]="changingId() === repair.id" (click)="changeStatus(repair, 'listo')">
                           <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 7 17l-5-5"/><path d="m22 10-7.5 7.5L13 16"/></svg>
                           Marcar Listo
-                        </button>
+                        </button> }
                       </div>
                     }
                   </div>
@@ -235,9 +235,9 @@
                     <strong>{{ event.reminder.time | time12 }}</strong>
                     <span class="reminder-card__tag">Recordatorio</span>
                   </div>
-                  <button type="button" class="reminder-card__delete" aria-label="Eliminar recordatorio" (click)="deleteReminder(event.reminder)">
+                  @if (access.canManage('agenda')) { <button type="button" class="reminder-card__delete" aria-label="Eliminar recordatorio" (click)="deleteReminder(event.reminder)">
                     <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>
-                  </button>
+                  </button> }
                 </div>
                 <h4 class="reminder-card__title">{{ event.reminder.title }}</h4>
                 @if (event.reminder.description) {

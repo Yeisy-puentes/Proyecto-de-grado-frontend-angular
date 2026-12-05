@@ -1,15 +1,27 @@
 import { inject } from '@angular/core';
-import { CanActivateFn, Router } from '@angular/router';
+import { CanActivateChildFn, CanActivateFn, Router } from '@angular/router';
 import { AuthService } from './auth.service';
 
-/** Protege las páginas internas: sin sesión válida redirige al login. */
-export const authGuard: CanActivateFn = () => {
+export const authGuard: CanActivateFn = () =>
+  inject(AuthService).isAuthenticated() ? true : inject(Router).createUrlTree(['/login']);
+
+export const guestGuard: CanActivateFn = () =>
+  inject(AuthService).isAuthenticated() ? inject(Router).createUrlTree(['/inicio']) : true;
+
+export const adminGuard: CanActivateFn = () => {
   const auth = inject(AuthService);
-  return auth.isAuthenticated() ? true : inject(Router).createUrlTree(['/login']);
+  const router = inject(Router);
+  if (!auth.isAuthenticated()) return router.createUrlTree(['/login']);
+  return auth.user()?.nombre_rol === 'Administrador' ? true : router.createUrlTree(['/sin-acceso']);
 };
 
-/** Evita volver al login si ya hay sesión activa. */
-export const guestGuard: CanActivateFn = () => {
+export const livePermissionGuard: CanActivateChildFn = async (route) => {
   const auth = inject(AuthService);
-  return auth.isAuthenticated() ? inject(Router).createUrlTree(['/dashboard']) : true;
+  const router = inject(Router);
+  if (!auth.isAuthenticated()) return router.createUrlTree(['/login']);
+  if (route.routeConfig?.path === 'sin-acceso') return true;
+  if (!await auth.refreshAccess()) return router.createUrlTree([auth.isAuthenticated() ? '/sin-acceso' : '/login']);
+  if (route.routeConfig?.path === 'inicio') return router.createUrlTree([auth.home()]);
+  const screen = route.data['screen'] as string | undefined;
+  return !screen || auth.canView(screen) ? true : router.createUrlTree(['/sin-acceso']);
 };

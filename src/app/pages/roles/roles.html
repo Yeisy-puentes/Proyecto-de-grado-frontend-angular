@@ -1,0 +1,46 @@
+<section class="roles" aria-labelledby="roles-title">
+  <header class="heading"><div>
+    <h2 id="roles-title">Roles y permisos</h2>
+    <p>Define qué pantallas puede ver o gestionar cada perfil. Los permisos se aplican a todos sus usuarios.</p>
+  </div><div class="actions">
+    <a class="btn btn--outline" routerLink="/usuarios">Ver usuarios</a>
+    <button type="button" class="btn btn--primary" [disabled]="loading() || !!loadError() || saving()" (click)="begin()">+ Nuevo rol</button>
+  </div></header>
+  @if (notice()) { <p class="notice" role="status">{{notice()}}</p> }
+  @if (open()) {
+    <form class="panel" (ngSubmit)="save()">
+      <h3>{{selected() ? 'Editar rol' : 'Nuevo rol'}}</h3>
+      <label for="rol-name">Nombre del rol</label>
+      <input class="input" id="rol-name" name="name" maxlength="50" required [ngModel]="name()" (ngModelChange)="name.set($event)" [readonly]="fixedName()" />
+      <fieldset>
+        <legend>Acceso por pantalla</legend>
+        @for (screen of screens(); track screen.clave) {
+          <label class="permission"><span>{{screen.nombre}}</span>
+            <select class="input" [attr.aria-label]="'Acceso a ' + screen.nombre" [ngModelOptions]="{standalone:true}"
+              [ngModel]="level(screen.clave)" (ngModelChange)="update(screen.clave, $event)">
+              <option value="ninguno">Sin acceso</option>
+              <option value="ver">Solo ver</option>
+              @if (screen.editable) { <option value="gestionar">Ver y gestionar</option> }
+            </select>
+          </label>
+        }
+      </fieldset>
+      <p class="hint">Cada pantalla puede mostrar datos relacionados necesarios para su funcionamiento. Gestionar Arreglos incluye sus pagos. Usuarios y Roles son exclusivos del administrador.</p>
+      @if (error()) { <p role="alert" class="error">{{error()}}</p> }
+      <div class="actions"><button type="button" class="btn btn--outline" [disabled]="saving()" (click)="open.set(false)">Cancelar</button>
+        <button type="submit" class="btn btn--primary" [disabled]="saving()">{{saving() ? 'Guardando…' : 'Guardar rol'}}</button></div>
+    </form>
+  }
+  @if (loading()) { <p role="status">Cargando roles…</p> }
+  @else if(loadError()) { <p class="error" role="alert">{{loadError()}}</p><button type="button" class="btn btn--outline" (click)="load()">Reintentar</button> }
+  @else {
+    <ul class="list">
+      @for (role of roles(); track role.id_rol) {
+        <li><div><strong>{{role.nombre_rol}}</strong><p>{{role.protegido ? 'Acceso completo, incluida la administración.' : summary(role)}}</p></div>
+          @if (role.protegido) { <span class="badge">Rol protegido</span> }
+          @else { <button type="button" class="btn btn--outline" [disabled]="saving()" [attr.aria-label]="'Editar rol ' + role.nombre_rol" (click)="begin(role)">Editar</button> }
+        </li>
+      }
+    </ul>
+  }
+</section>

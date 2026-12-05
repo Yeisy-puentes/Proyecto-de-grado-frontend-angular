@@ -1,3 +1,4 @@
+import { AuthService } from '../../core/auth/auth.service';
 import { DatePipe, Location } from '@angular/common';
 import { Component, ElementRef, OnInit, computed, inject, input, signal, viewChild } from '@angular/core';
 import { ActivatedRoute, Router } from '@angular/router';
@@ -31,6 +32,7 @@ const HISTORY_PAGE_SIZE = 5;
   styleUrl: './client-detail.css',
 })
 export class ClientDetail implements OnInit {
+  protected readonly access = inject(AuthService);
   private readonly clientService = inject(ClientService);
   private readonly repairService = inject(RepairService);
   private readonly paymentService = inject(PaymentService);

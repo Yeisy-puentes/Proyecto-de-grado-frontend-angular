@@ -2,6 +2,7 @@ import { Component, ElementRef, OnInit, inject, viewChild } from '@angular/core'
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { NavigationEnd, Router, RouterOutlet } from '@angular/router';
 import { filter } from 'rxjs';
+import { AuthService } from '../../core/auth/auth.service';
 import { LayoutService } from '../../core/services/layout.service';
 import { RepairService } from '../../core/services/repair.service';
 import { ToastService } from '../../core/services/toast.service';
@@ -18,6 +19,7 @@ import { Topbar } from '../topbar/topbar';
 })
 export class MainLayout implements OnInit {
   protected readonly layout = inject(LayoutService);
+  private readonly auth = inject(AuthService);
   private readonly repairService = inject(RepairService);
   private readonly toast = inject(ToastService);
   private readonly pageContent = viewChild<ElementRef<HTMLElement>>('pageContent');
@@ -40,6 +42,7 @@ export class MainLayout implements OnInit {
 
   ngOnInit(): void {
     // Los arreglos alimentan las notificaciones "Arreglos de hoy" del topbar.
+    if (!this.auth.canView('agenda')) return;
     this.repairService.load().catch((err) => this.toast.error(apiErrorMessage(err, 'No se pudieron cargar los arreglos')));
   }
 }

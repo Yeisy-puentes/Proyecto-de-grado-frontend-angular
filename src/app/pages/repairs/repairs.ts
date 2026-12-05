@@ -1,3 +1,4 @@
+import { AuthService } from '../../core/auth/auth.service';
 import { DatePipe } from '@angular/common';
 import { Component, ElementRef, OnDestroy, OnInit, computed, inject, signal, viewChild } from '@angular/core';
 import { FormsModule } from '@angular/forms';
@@ -112,6 +113,7 @@ import { MoneyInput } from '../../shared/forms/money-input.directive';
   },
 })
 export class Repairs implements OnInit, OnDestroy {
+  protected readonly access = inject(AuthService);
   private readonly repairService = inject(RepairService);
   private readonly clientService = inject(ClientService);
   private readonly paymentService = inject(PaymentService);

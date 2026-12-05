@@ -5,10 +5,10 @@
       <h2>Cartera de Clientes</h2>
       <p>Base de datos de usuarios registrados</p>
     </div>
-    <button class="btn btn--primary" type="button" (click)="newClientModalOpen.set(true)">
+    @if (access.canManage('clientes')) { <button class="btn btn--primary" type="button" (click)="newClientModalOpen.set(true)">
       <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
       Nuevo Cliente
-    </button>
+    </button> }
   </div>
 
   <div class="card card-pad-sm">
@@ -54,9 +54,9 @@
           </div>
         </div>
         <div class="u-flex u-justify-end u-gap-2 u-mt-6 u-pt-4 u-border-t">
-          <button class="btn btn--cyan btn--sm" type="button" (click)="editingClient.set(client)">
+          @if (access.canManage('clientes')) { <button class="btn btn--cyan btn--sm" type="button" (click)="editingClient.set(client)">
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 3a2.83 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5z"/></svg> Editar
-          </button>
+          </button> }
           <a [routerLink]="['/clientes', client.id]" class="btn btn--navy btn--sm">
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg> Ver Detalle
           </a>
