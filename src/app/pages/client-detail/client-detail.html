@@ -21,14 +21,14 @@
           <p class="client-id">Cliente ID: {{ client.id }}</p>
         </div>
         <div class="client-header__actions">
-          <button type="button" class="client-header__btn" (click)="editOpen.set(true)">
+          @if (access.canManage('clientes')) { <button type="button" class="client-header__btn" (click)="editOpen.set(true)">
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 3a2.83 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5z"/></svg>
             Editar
-          </button>
-          <button type="button" class="client-header__btn client-header__btn--solid" (click)="newRepairOpen.set(true)">
+          </button> }
+          @if (access.canManage('arreglos')) { <button type="button" class="client-header__btn client-header__btn--solid" (click)="newRepairOpen.set(true)">
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
             Nuevo arreglo
-          </button>
+          </button> }
         </div>
       </div>
 
@@ -201,10 +201,10 @@
 
                     <!-- Registra todo el saldo pendiente con el método elegido -->
                     <div class="payment-box__actions">
-                      <button type="button" class="btn btn--green" [disabled]="busy()" (click)="registerPayment(repair)">
+                      @if (access.canManage('arreglos')) { <button type="button" class="btn btn--green" [disabled]="busy()" (click)="registerPayment(repair)">
                         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="1" x2="12" y2="23"/><path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg>
                         Registrar pago
-                      </button>
+                      </button> }
                     </div>
                   </div>
                 }
@@ -217,9 +217,9 @@
                       <span class="payments-history__date">{{ fromDateKey(payment.date) | date: 'd MMM y' }}</span>
                       <span [class]="'badge badge--pago-' + payment.method">{{ payment.methodLabel }}</span>
                       <span class="u-font-semibold payments-history__amount">{{ payment.amount | cop }}</span>
-                      <button type="button" class="btn btn--icon btn--ghost payments-history__edit" title="Editar o eliminar pago" aria-label="Editar o eliminar pago" (click)="editingPayment.set(payment)">
+                      @if (access.canManage('arreglos')) { <button type="button" class="btn btn--icon btn--ghost payments-history__edit" title="Editar o eliminar pago" aria-label="Editar o eliminar pago" (click)="editingPayment.set(payment)">
                         <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 3a2.83 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5z"/></svg>
-                      </button>
+                      </button> }
                     </div>
                   } @empty {
                     <p class="u-text-sm u-text-faint">Aún no hay pagos para este arreglo.</p>
@@ -230,16 +230,16 @@
                 @if (repair.status !== 'entregado' && (repair.status === 'listo' || repair.balance <= 0)) {
                   <div class="repair-actions">
                     @if (repair.status === 'listo') {
-                      <button type="button" class="btn btn--outline" [disabled]="busy()" (click)="notifyReady(repair)">
+                      @if (access.canManage('arreglos')) { <button type="button" class="btn btn--outline" [disabled]="busy()" (click)="notifyReady(repair)">
                         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="20" height="16" rx="2"/><polyline points="22,6 12,13 2,6"/></svg>
                         Reenviar correo
-                      </button>
+                      </button> }
                     }
                     @if (repair.balance <= 0) {
-                      <button type="button" class="btn btn--green" [disabled]="busy()" (click)="markDelivered(repair)">
+                      @if (access.canManage('arreglos')) { <button type="button" class="btn btn--green" [disabled]="busy()" (click)="markDelivered(repair)">
                         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>
                         Marcar como Entregado
-                      </button>
+                      </button> }
                     }
                   </div>
                 }

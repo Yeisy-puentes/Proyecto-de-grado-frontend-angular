@@ -120,9 +120,9 @@ export function mapRepair(api: ApiArreglo): Repair {
     receivedTime: api.hora_ingreso ? api.hora_ingreso.slice(0, 5) : null,
     deliveryDate: api.fecha_entrega ? toDateKey(api.fecha_entrega) : null,
     deliveryTime: api.hora_entrega ? api.hora_entrega.slice(0, 5) : null,
-    cost: Number(api.valor),
-    paid: Number(api.pagado),
-    balance: Number(api.saldo_pendiente),
+    cost: Number(api.valor ?? 0),
+    paid: Number(api.pagado ?? 0),
+    balance: Number(api.saldo_pendiente ?? 0),
   };
 }
 

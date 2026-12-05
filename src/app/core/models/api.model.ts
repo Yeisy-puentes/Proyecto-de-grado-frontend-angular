@@ -15,6 +15,7 @@ export interface ApiUsuario {
   correo: string;
   id_rol: number;
   nombre_rol: string;
+  permisos?: string[];
 }
 
 export interface ApiLoginResponse {
@@ -52,19 +53,19 @@ export interface ApiArreglo {
   hora_ingreso: string | null;
   fecha_entrega: string | null;
   hora_entrega: string | null;
-  valor: ApiNumber;
+  valor?: ApiNumber;
   id_cliente: number;
   id_estado: number;
   id_usuario: number | null;
   nombre_completo: string;
-  cedula: string;
-  correo: string | null;
+  cedula?: string;
+  correo?: string | null;
   telefono: string | null;
   nombre_estado: string;
-  estado_orden: number;
-  usuario_nombre: string | null;
-  pagado: ApiNumber;
-  saldo_pendiente: ApiNumber;
+  estado_orden?: number;
+  usuario_nombre?: string | null;
+  pagado?: ApiNumber;
+  saldo_pendiente?: ApiNumber;
   notificacion_correo?: { enviado: boolean; motivo?: string } | null;
 }
 

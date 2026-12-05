@@ -5,10 +5,10 @@
       <h2>Gestión de Arreglos</h2>
       <p>Control y seguimiento de órdenes de trabajo</p>
     </div>
-    <button class="btn btn--primary" type="button" (click)="openNewRepair()">
+    @if (access.canManage('arreglos')) { <button class="btn btn--primary" type="button" (click)="openNewRepair()">
       <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
       Nuevo Arreglo
-    </button>
+    </button> }
   </div>
 
   <!-- Filtros -->
@@ -120,7 +120,7 @@
                 }
               </td>
               <td class="cell-status">
-                <button
+                @if (access.canManage('arreglos')) { <button
                   type="button"
                   class="status-trigger"
                   [class.is-open]="statusMenu()?.repair?.id === repair.id"
@@ -135,7 +135,7 @@
                   } @else {
                     <svg class="status-trigger__chevron" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>
                   }
-                </button>
+                </button> } @else { <app-status-badge [status]="repair.status" /> }
               </td>
               <td class="cell-pay">
                 <div class="u-flex u-flex-col">
@@ -159,16 +159,16 @@
               <td class="cell-actions text-right">
                 <div class="row-actions">
                   @if (repair.balance > 0) {
-                    <button class="btn btn--icon btn--ghost btn-pay" [class.is-debt]="hasDebt(repair)" title="Registrar pago" type="button" (click)="openPayment(repair)">
+                    @if (access.canManage('arreglos')) { <button class="btn btn--icon btn--ghost btn-pay" [class.is-debt]="hasDebt(repair)" title="Registrar pago" type="button" (click)="openPayment(repair)">
                       <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="1" x2="12" y2="23"/><path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg>
-                    </button>
+                    </button> }
                   }
-                  <button class="btn btn--icon btn--ghost" title="Editar" type="button" (click)="openEditRepair(repair)">
+                  @if (access.canManage('arreglos')) { <button class="btn btn--icon btn--ghost" title="Editar" type="button" (click)="openEditRepair(repair)">
                     <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 3a2.83 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5z"/></svg>
-                  </button>
-                  <button class="btn btn--icon btn--ghost" title="Eliminar" type="button" (click)="deleteRepair(repair)">
+                  </button> }
+                  @if (access.canManage('arreglos')) { <button class="btn btn--icon btn--ghost" title="Eliminar" type="button" (click)="deleteRepair(repair)">
                     <svg width="18" height="18" class="icon-danger" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/><line x1="10" y1="11" x2="10" y2="17"/><line x1="14" y1="11" x2="14" y2="17"/></svg>
-                  </button>
+                  </button> }
                 </div>
               </td>
             </tr>
@@ -279,9 +279,9 @@
               <span class="payment-history__date">{{ fromDateKey(payment.date) | date: 'd MMM y' }}</span>
               <span [class]="'badge badge--sm badge--pago-' + payment.method">{{ payment.methodLabel }}</span>
               <strong>{{ payment.amount | cop }}</strong>
-              <button type="button" class="btn btn--icon btn--ghost payment-history__edit" title="Editar o eliminar pago" aria-label="Editar o eliminar pago" (click)="editingPayment.set(payment)">
+              @if (access.canManage('arreglos')) { <button type="button" class="btn btn--icon btn--ghost payment-history__edit" title="Editar o eliminar pago" aria-label="Editar o eliminar pago" (click)="editingPayment.set(payment)">
                 <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 3a2.83 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5z"/></svg>
-              </button>
+              </button> }
             </li>
           } @empty {
             <li class="payment-history__empty">Aún no hay pagos registrados.</li>
@@ -292,15 +292,15 @@
 
     <footer class="drawer__footer">
       @if (repair.balance > 0) {
-        <button type="button" class="btn btn--primary u-flex-1" (click)="openPayment(repair)">
+        @if (access.canManage('arreglos')) { <button type="button" class="btn btn--primary u-flex-1" (click)="openPayment(repair)">
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="1" x2="12" y2="23"/><path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg>
           Registrar pago
-        </button>
+        </button> }
       }
-      <button type="button" class="btn btn--outline btn--outline-thin u-flex-1" (click)="openEditRepair(repair)">
+      @if (access.canManage('arreglos')) { <button type="button" class="btn btn--outline btn--outline-thin u-flex-1" (click)="openEditRepair(repair)">
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 3a2.83 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5z"/></svg>
         Editar
-      </button>
+      </button> }
     </footer>
   </aside>
 }
@@ -459,10 +459,10 @@
                 }
               </div>
 
-              <button type="button" class="btn btn--cyan btn-new-client" title="Crear nuevo cliente" (click)="newClientModalOpen.set(true)">
+              @if (access.canManage('clientes')) { <button type="button" class="btn btn--cyan btn-new-client" title="Crear nuevo cliente" (click)="newClientModalOpen.set(true)">
                 <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="8.5" cy="7" r="4"/><line x1="20" y1="8" x2="20" y2="14"/><line x1="23" y1="11" x2="17" y2="11"/></svg>
                 Nuevo Cliente
-              </button>
+              </button> }
             </div>
           </div>
 

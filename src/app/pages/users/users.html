@@ -1,0 +1,52 @@
+<section class="u-container u-stack-6">
+  <header class="section-header users-header">
+    <div><h2>Usuarios</h2><p>Asigna a cada usuario un rol. El rol determina qué puede ver y gestionar. <a routerLink="/roles">Administrar roles</a>.</p></div>
+    @if (!formOpen()) {
+      <button type="button" class="btn btn--primary" [disabled]="isLoading() || !!loadError()" (click)="begin()">+ Nuevo usuario</button>
+    }
+  </header>
+  @if (notice()) { <p class="notice" role="status">{{ notice() }}</p> }
+  @if (formOpen()) {
+    <article class="card card-pad user-editor">
+      <h3>{{ selected() ? 'Editar usuario' : 'Nuevo usuario' }}</h3>
+      <form [formGroup]="form" (ngSubmit)="save()" class="u-stack-4" novalidate>
+        <div class="fields">
+          <label>Nombre completo<input class="input" formControlName="name" autocomplete="off" maxlength="150" required /></label>
+          <label>Correo electrónico<input class="input" formControlName="email" type="email" autocomplete="off" maxlength="100" required /></label>
+          <label>Rol<select class="input" formControlName="role" required>
+            <option [ngValue]="0" disabled>Seleccionar rol</option>
+            @for (role of roles(); track role.id_rol) { <option [ngValue]="role.id_rol">{{ role.nombre_rol }}</option> }
+          </select></label>
+          @if (!selected()) {
+            <label>Contraseña inicial<input class="input" formControlName="password" type="password" autocomplete="new-password" minlength="12" required /><small>Mínimo 12 caracteres. No se envía por correo.</small></label>
+          }
+        </div>
+        <label class="state-check"><input type="checkbox" formControlName="enabled" /> Cuenta activa</label>
+        @if (protectAdmin()) { <p class="muted">Esta cuenta debe conservar su rol y estado para proteger el acceso de administrador.</p> }
+        @if (editError()) { <p class="error" role="alert">{{ editError() }}</p> }
+        <div class="actions">
+          <button type="button" class="btn btn--secondary" [disabled]="isSaving()" (click)="cancel()">Cancelar</button>
+          <button type="submit" class="btn btn--primary" [disabled]="isSaving()">{{ isSaving() ? 'Guardando…' : 'Guardar' }}</button>
+        </div>
+      </form>
+    </article>
+  }
+  <div class="card card-pad u-stack-4">
+    @if (isLoading()) {
+      <p role="status" class="muted">Cargando usuarios…</p>
+    } @else if (loadError()) {
+      <p role="alert" class="error">{{ loadError() }}</p>
+      <button type="button" class="btn btn--secondary" (click)="load()">Reintentar</button>
+    } @else {
+      <label class="filter">Buscar usuarios<input class="input" type="search" placeholder="Nombre, correo o rol" [value]="query()" (input)="query.set($any($event.target).value)" /></label>
+      @for (account of filtered(); track account.id_usuario) {
+        <article class="account">
+          <div class="account-name"><strong>{{ account.nombre_completo }}</strong><span>{{ account.correo }}</span></div>
+          <span>{{ account.nombre_rol }}</span>
+          <span class="pill" [class.pill-inactive]="!account.activo">{{ account.activo ? 'Activa' : 'Inactiva' }}</span>
+          <button class="btn btn--secondary" [attr.aria-label]="'Editar ' + account.nombre_completo" type="button" [disabled]="isSaving()" (click)="begin(account)">Editar</button>
+        </article>
+      } @empty { <p class="muted">No hay usuarios que coincidan.</p> }
+    }
+  </div>
+</section>

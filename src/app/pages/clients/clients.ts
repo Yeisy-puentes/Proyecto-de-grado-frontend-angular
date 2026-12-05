@@ -1,3 +1,4 @@
+import { AuthService } from '../../core/auth/auth.service';
 import { Component, ElementRef, OnInit, computed, inject, signal, viewChild } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { Client, ClientFormData } from '../../core/models/client.model';
@@ -18,6 +19,7 @@ import { Pagination, paginate } from '../../shared/components/pagination/paginat
   styleUrl: './clients.css',
 })
 export class Clients implements OnInit {
+  protected readonly access = inject(AuthService);
   private readonly clientService = inject(ClientService);
   private readonly toast = inject(ToastService);
 

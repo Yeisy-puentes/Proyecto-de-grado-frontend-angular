@@ -1,3 +1,4 @@
+import { AuthService } from '../../core/auth/auth.service';
 import { DatePipe, TitleCasePipe, formatDate } from '@angular/common';
 import { Component, OnInit, computed, effect, inject, input, signal, untracked } from '@angular/core';
 import { FormsModule } from '@angular/forms';
@@ -52,6 +53,7 @@ const EVENT_LABELS: Record<AgendaStatus | 'recordatorio', [string, string]> = {
   styleUrls: ['./agenda.css', './agenda.touch.css'],
 })
 export class Agenda implements OnInit {
+  protected readonly access = inject(AuthService);
   private readonly repairService = inject(RepairService);
   private readonly toast = inject(ToastService);
   private readonly confirm = inject(ConfirmService);
