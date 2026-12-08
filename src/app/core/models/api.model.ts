@@ -162,6 +162,7 @@ export interface ApiReporteResumen extends ApiRango {
 
 export interface ApiArregloReporte {
   id_arreglo: number;
+  numero_visible?: string;
   descripcion: string | null;
   fecha_ingreso: string;
   fecha_entrega: string | null;
@@ -175,6 +176,7 @@ export interface ApiArregloReporte {
 
 /** Un pago recibido en el período (detalle de ingresos). */
 export interface ApiPagoReporte {
+  numero_visible?: string;
   id_pago: number;
   monto: ApiNumber;
   fecha_pago: string;
@@ -199,7 +201,7 @@ export interface ApiReporteArreglos extends ApiRango {
   porPeriodo: { periodo: string; total: ApiNumber }[];
   listado: Pick<
     ApiArregloReporte,
-    'id_arreglo' | 'nombre_completo' | 'descripcion' | 'nombre_estado' | 'fecha_ingreso' | 'fecha_entrega'
+    'id_arreglo' | 'numero_visible' | 'nombre_completo' | 'descripcion' | 'nombre_estado' | 'fecha_ingreso' | 'fecha_entrega'
   >[];
 }
 

@@ -69,28 +69,81 @@
 
         <!-- Saldo pendiente: naranja si debe, verde si está al día -->
         @let balance = stats();
-        <aside class="balance-card" [class.is-clear]="balance.pending <= 0">
+        <aside class="balance-card" [class.is-clear]="balance.totalDisponible && !balance.porConciliar && balance.pending === 0">
           <div class="balance-card__head">
             <span class="balance-card__icon">
-              @if (balance.pending > 0) {
+              @if (!balance.totalDisponible || balance.porConciliar || balance.pending > 0) {
                 <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
               } @else {
                 <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>
               }
             </span>
-            <span class="balance-card__label">Saldo pendiente confirmado</span>
+            <span class="balance-card__label">{{ balance.canViewVentas ? 'Saldo pendiente' : 'Saldo pendiente de arreglos' }}</span>
           </div>
-          <p class="balance-card__value">{{ balance.pending | cop }}</p>
-          <p class="balance-card__hint">
-            @if (balance.pending > 0) {
-              En {{ balance.withDebt }} {{ balance.withDebt === 1 ? 'arreglo' : 'arreglos' }}
-            } @else {
-              Sin saldo pendiente confirmado
+          <p class="balance-card__value">{{ balance.totalDisponible ? (balance.pending | cop) : '—' }}</p>
+          <dl class="balance-card__breakdown">
+            <div>
+              <dt>Arreglos <span class="balance-card__count">({{ balance.cantidadArreglos }} {{ balance.cantidadArreglos === 1 ? 'arreglo' : 'arreglos' }})</span></dt>
+              <dd>{{ balance.arreglos | cop }}</dd>
+            </div>
+            @if (balance.canViewVentas) {
+              <div>
+                <dt>Venta de productos
+                  @if (balance.cantidadPedidos !== null) { <span class="balance-card__count">({{ balance.cantidadPedidos }} {{ balance.cantidadPedidos === 1 ? 'pedido' : 'pedidos' }})</span> }
+                </dt>
+                <dd>{{ balance.ventas !== null ? (balance.ventas | cop) : balance.cargandoVentas ? 'Cargando…' : 'No disponible' }}</dd>
+              </div>
             }
-          </p>
+          </dl>
+          @if (balance.pending > 0) {
+            <a class="balance-card__detail-link" [routerLink]="[]" queryParamsHandling="preserve" fragment="saldos-pendientes">Ver detalle de saldos</a>
+          }
         </aside>
       </div>
     </div>
+
+    @if (arreglosConSaldo().length || pedidosConSaldo().length) {
+      <section class="card card-pad saldos-detalle" id="saldos-pendientes" aria-labelledby="saldos-titulo">
+        <h2 id="saldos-titulo" class="u-font-bold u-text-navy">Detalle de saldos pendientes</h2>
+        @if (arreglosConSaldo().length) {
+          <div class="saldos-grupo">
+            <h3>Arreglos</h3>
+            <ul>
+              @for (arreglo of arreglosConSaldo(); track arreglo.id) {
+                <li>
+                  <div>
+                    <button class="saldos-enlace" type="button" (click)="abrirArregloConSaldo(arreglo)">Arreglo #{{ arreglo.numero ?? arreglo.id }}</button>
+                    <span>{{ arreglo.description || 'Sin descripción' }}</span>
+                    <small>{{ arreglo.estadoVisible || statusLabels[arreglo.status] }}</small>
+                  </div>
+                  <strong>{{ arreglo.balance | cop }}</strong>
+                </li>
+              }
+            </ul>
+          </div>
+        }
+        @if (pedidosConSaldo().length) {
+          <div class="saldos-grupo">
+            <h3>Venta de productos</h3>
+            <ul>
+              @for (pedido of pedidosConSaldo(); track pedido.id) {
+                <li>
+                  <div>
+                    <a [routerLink]="['/clientes',client.id,'pedidos']" [queryParams]="{pedido:pedido.id}">Pedido #{{ pedido.numero }}</a>
+                    <span>{{ pedido.producto || 'Producto' }}</span>
+                    <small>{{ pedido.estado || 'Sin estado' }}
+                      @if (pedido.fecha) { · {{ pedido.fecha | date:'mediumDate':'+0000' }} }
+                      @if (pedido.documentoNumero) { · {{ pedido.documentoTipo === 'factura' ? 'Factura' : 'Remisión' }} {{ pedido.documentoNumero }} }
+                    </small>
+                  </div>
+                  <strong>{{ +pedido.saldo | cop }}</strong>
+                </li>
+              }
+            </ul>
+          </div>
+        }
+      </section>
+    }
 
     <!-- Historial de arreglos -->
     <div class="card" id="history" #historyCard>

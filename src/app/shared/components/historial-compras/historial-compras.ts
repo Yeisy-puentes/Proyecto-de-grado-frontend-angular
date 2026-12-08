@@ -19,7 +19,10 @@ import { ConfirmService } from '../../../core/services/confirm.service';
 import { environment } from '../../../../environments/environment';
 type Linea={id:string;documento:string|null;documentoTipo:string|null;documentoNumero:string|null;hora:string|null;observaciones:string|null;numero:string;producto:string|null;cantidad:number|null;talla:string|null;modalidad:'talla'|'a_medida'|null;estado:string|null;fecha:string|null;prevista:string|null;medida:string|null;valor:string|null;descuento:string|null;precio_unitario:string|null;pagado?:string;saldo_verificable?:number|boolean};
 type Documento={id:string;tipo:'factura'|'remision';numero:string;fecha:string;observaciones:string|null;resolucion:string|null;lineas:Linea[]};
-type Historial={confecciones:Linea[];totalConfecciones:number;totalDocumentos:number;totalAnteriores:number;documentos:Documento[];siguiente:string|null;anteriores:Linea[];siguienteAnterior:string|null};
+type PedidoConSaldo={id:string;numero:string;producto:string|null;estado:string|null;fecha:string|null;
+  documentoTipo:'factura'|'remision'|null;documentoNumero:string|null;saldo:string};
+type SaldoVentas={pendiente:string;cantidad?:number;porConciliar:number;detalle?:PedidoConSaldo[]};
+type Historial={saldoVentas?:SaldoVentas;confecciones:Linea[];totalConfecciones:number;totalDocumentos:number;totalAnteriores:number;documentos:Documento[];siguiente:string|null;anteriores:Linea[];siguienteAnterior:string|null};
 type Producto={id:string;nombre:string;referencia:string;precio:string;stock:{talla:string;cantidad:number}[]};
 type Borrador={id:number;producto:string;cantidad:number;modalidad:'talla'|'a_medida';talla:string;medida:string;prevista:string;hora:string;observaciones:string;descuento:string};
 
@@ -45,6 +48,12 @@ export class HistorialCompras{
  protected readonly paginaConfecciones=signal(1);
  protected readonly paginaAnteriores=signal(1);
  protected readonly listado=signal<Historial|null>(null);
+ private readonly saldoCliente=signal<{id:number;saldo:SaldoVentas}|null>(null);
+ readonly saldoVentas=computed(()=>{
+  const resumen=this.saldoCliente();
+  return resumen?.id===this.cliente()?resumen.saldo:null;
+ });
+ readonly cargandoSaldoVentas=computed(()=>this.cargando());
  protected readonly catalogo=signal<Producto[]>([]);
  protected readonly medidas=signal<{id:string;fecha:string|null}[]>([]);
  protected readonly camposMedidas=CAMPOS_MEDIDAS;
@@ -111,9 +120,10 @@ export class HistorialCompras{
    const r=await firstValueFrom(this.http.get<Historial>(this.base+'/clientes/'+id,{params}));
    if(sec!==this.consulta)return;
    this.listado.set(r);
+   this.saldoCliente.set(r.saldoVentas?{id,saldo:r.saldoVentas}:null);
    const ultima=Math.max(1,Math.ceil(r.totalAnteriores/20));
    if(this.paginaAnteriores()>ultima){this.paginaAnteriores.set(ultima);void this.cargar(id);}
-  }catch(e){if(sec===this.consulta)this.mensaje(e);}finally{if(sec===this.consulta)this.cargando.set(false);}
+  }catch(e){if(sec===this.consulta){this.saldoCliente.set(null);this.mensaje(e);}}finally{if(sec===this.consulta)this.cargando.set(false);}
  }
  private readonly injector=inject(Injector);
  private readonly tituloVenta=viewChild<ElementRef<HTMLElement>>('tituloVenta');

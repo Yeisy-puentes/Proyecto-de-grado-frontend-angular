@@ -42,11 +42,15 @@ describe('Interfajas Usuarios', () => {
     role='Empleado';expect(router.serializeUrl(run() as never)).toBe('/sin-acceso');
     inSession=false;expect(router.serializeUrl(run() as never)).toBe('/login');
   });
-  it('abre el formulario con Empleado por defecto y crea una cuenta sin retener la contraseña',async()=>{
+  it('pide elegir un rol y crea una cuenta sin retener la contraseña',async()=>{
     const c=await open();
     c.begin();
-    expect(c.form.controls.role.value).toBe(2);
+    expect(c.form.controls.role.value).toBe(0);
     c.form.patchValue({name:'Equipo de prueba',email:'team@example.test',password:'testing-abcd-1234'});
+    await c.save();
+    mock.expectNone(environment.apiUrl + '/usuarios');
+    expect(c.editError()).toContain('rol');
+    c.form.controls.role.setValue(2);
     const save=c.save();
     const req=mock.expectOne(environment.apiUrl + '/usuarios');
     expect(req.request.method).toBe('POST');
@@ -75,7 +79,7 @@ describe('Interfajas Usuarios', () => {
   it('rechaza una contraseña corta antes de enviar',async()=>{
     const c=await open();
     c.begin();
-    c.form.patchValue({name:'Prueba',email:'team@example.test',password:'123456'});
+    c.form.patchValue({name:'Prueba',email:'team@example.test',password:'123456',role:2});
     await c.save();
     mock.expectNone(environment.apiUrl + '/usuarios');
     expect(c.editError()).toContain('12 caracteres');

@@ -193,7 +193,7 @@
                 @for (row of pagedIncomeRows(); track row.id_pago) {
                   <tr>
                     <td class="cell-muted">{{ day(row.fecha_pago) | date: 'dd/MM/yy' }}</td>
-                    <td class="u-text-xs cell-ref">{{ repairCode(row.id_arreglo) }}</td>
+                    <td class="u-text-xs cell-ref">{{ repairCode(row.numero_visible ?? row.id_arreglo) }}</td>
                     <td class="u-font-medium" [title]="row.nombre_completo">{{ row.nombre_completo }}</td>
                     <td class="cell-muted">{{ row.tipo_pago }}</td>
                     <td class="text-right u-text-green u-font-medium">{{ num(row.monto) | cop }}</td>
@@ -250,7 +250,7 @@
               <tbody>
                 @for (row of pagedRepairRows(); track row.id_arreglo) {
                   <tr>
-                    <td class="u-text-xs cell-ref">{{ repairCode(row.id_arreglo) }}</td>
+                    <td class="u-text-xs cell-ref">{{ repairCode(row.numero_visible ?? row.id_arreglo) }}</td>
                     <td class="u-font-medium" [title]="row.nombre_completo">{{ row.nombre_completo }}</td>
                     <td class="u-truncate cell-desc" [title]="row.descripcion">{{ row.descripcion }}</td>
                     <td>

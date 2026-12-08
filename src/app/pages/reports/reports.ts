@@ -392,7 +392,7 @@ export class Reports implements OnInit {
   protected readonly incomeRows = computed(() => this.ingresos()?.detalle ?? []);
   protected readonly filteredIncomeRows = computed(() =>
     filterRows(this.incomeRows(), this.incomeSearch.term(), (r) => [
-      this.repairCode(r.id_arreglo),
+      this.repairCode(r.numero_visible ?? r.id_arreglo),
       r.nombre_completo,
       r.tipo_pago,
       ...this.dateSearchKeys(r.fecha_pago),
@@ -409,7 +409,7 @@ export class Reports implements OnInit {
   protected readonly repairRows = computed(() => this.arreglos()?.listado ?? []);
   protected readonly filteredRepairRows = computed(() =>
     filterRows(this.repairRows(), this.repairsSearch.term(), (r) => [
-      this.repairCode(r.id_arreglo),
+      this.repairCode(r.numero_visible ?? r.id_arreglo),
       r.nombre_completo,
       r.descripcion,
       r.nombre_estado,

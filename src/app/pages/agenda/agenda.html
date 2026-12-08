@@ -172,6 +172,7 @@
                         {{ repair.estadoVisible || statusLabels[repair.status] }}
                       </span>
                     </div>
+                    <p class="agenda-numero" [attr.aria-label]="'Número de arreglo ' + (repair.numero ?? repair.id)">#{{ repair.numero ?? repair.id }}</p>
                     <p class="repair-card__client">
                       @if (access.canView('clientes')) {
                         <a class="agenda-cliente agenda-card-link" [routerLink]="['/clientes',repair.clientId]" [queryParams]="{arreglo:repair.id}">{{ repair.clientName }}</a>
@@ -195,18 +196,13 @@
 
                 @if (expanded) {
                   <div class="repair-card__detail" (click)="$event.stopPropagation()">
+                    <p class="agenda-numero agenda-numero--detalle">Arreglo #{{ repair.numero ?? repair.id }}</p>
                     <div class="repair-card__grid">
                       <div class="repair-card__field">
                         <span class="repair-card__field-label">
                           <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>Cliente
                         </span>
                         <span class="repair-card__field-value">{{ repair.clientName }}</span>
-                      </div>
-                      <div class="repair-card__field">
-                        <span class="repair-card__field-label">
-                          <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="4" y1="9" x2="20" y2="9"/><line x1="4" y1="15" x2="20" y2="15"/><line x1="10" y1="3" x2="8" y2="21"/><line x1="16" y1="3" x2="14" y2="21"/></svg>ID
-                        </span>
-                        <span class="repair-card__id">{{ repair.code }}</span>
                       </div>
                       <div class="repair-card__field">
                         <span class="repair-card__field-label">
@@ -270,8 +266,8 @@
                       <span class="repair-card__time">{{event.item.hora ? (event.item.hora | time12) : 'Sin hora'}}</span>
                       <span class="repair-card__status" [class]="'repair-card__status--'+agendaStatusClass(estadoAgenda(event.item.estado) || 'archivado')"><span class="repair-card__status-dot" [class]="'status-dot--'+agendaStatusClass(estadoAgenda(event.item.estado) || 'archivado')"></span>{{event.item.estado || 'Sin estado'}}</span>
                       @if(event.item.tipo!=='confeccion'){<span class="agenda-tipo" [class]="'agenda-tipo--'+event.item.tipo">Producto</span>}
-                      <span class="u-text-sm u-text-muted">#{{event.item.id}}</span>
                     </div>
+                    <p class="agenda-numero" [attr.aria-label]="'Número de pedido ' + event.item.id">#{{event.item.id}}</p>
                     <p class="repair-card__client">
                       @if (access.canView('clientes')) { <a class="agenda-cliente agenda-card-link" [routerLink]="event.item.pedidoId && access.canView('pedidos') ? ['/clientes',event.item.clienteId,'pedidos'] : ['/clientes',event.item.clienteId]" [queryParams]="event.item.pedidoId && access.canView('pedidos') ? {pedido:event.item.pedidoId} : null">{{event.item.cliente}}</a> }
                       @else { {{event.item.cliente}} }
@@ -292,6 +288,7 @@
                 <section [id]="'entrega-'+clave" [hidden]="!panel" class="repair-card__detail entrega-detalle" [attr.aria-label]="'Detalles del pedido #'+event.item.id">
                   @if (panel) {
                     @let d = panel.detalle;
+                    <p class="agenda-numero agenda-numero--detalle">Pedido #{{event.item.id}}</p>
                     <dl class="repair-card__grid entrega-datos">
                       <div class="repair-card__field"><dt class="repair-card__field-label">Producto</dt><dd class="repair-card__field-value">{{event.item.detalle || 'Sin registrar'}}</dd></div>
                       <div class="repair-card__field"><dt class="repair-card__field-label">Entrega prevista</dt><dd class="repair-card__field-value">{{event.item.fecha | date:'mediumDate':'+0000'}} · {{(event.item.hora | time12) || 'Sin hora'}}</dd></div>

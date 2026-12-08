@@ -1,151 +1,100 @@
 <div class="u-container u-stack-6 dash">
-  @if (error()) { <p class="card card-pad-sm" role="alert">No se pudo cargar el Dashboard.</p> }
-
-  <!-- Tarjetas: al hacer clic cambian la lista de la tarjeta principal -->
-  @let g = groups();
-  <div class="u-grid u-grid-cols-1 lg:u-grid-cols-3 u-gap-6 stat-grid">
-
-    <button type="button" class="stat-card stat-card--button" [class.is-active]="activeGroup() === 'hoy'" (click)="selectGroup('hoy')">
-      <div class="stat-card__top">
-        <div class="stat-card__icon stat-card__icon--orange">
-          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+  @if (error()) {
+    <div class="card card-pad-sm" role="alert">
+      No se pudieron cargar las entregas.
+      <button type="button" class="btn btn--outline btn--sm" (click)="cargar()">Reintentar</button>
+    </div>
+  }
+  <div class="u-grid u-gap-6 stat-grid">
+    @for (grupo of grupos; track grupo.id) {
+      @let items = groups()[grupo.id];
+      @let conteo = contar(items);
+      <button type="button" class="stat-card stat-card--button" [class.is-active]="activeGroup()===grupo.id"
+        [attr.aria-pressed]="activeGroup()===grupo.id" (click)="selectGroup(grupo.id)">
+        <div class="stat-card__top">
+          <span class="stat-card__icon" [class]="'stat-card__icon--'+grupo.clase" aria-hidden="true">{{ grupo.icono }}</span>
+          <span class="stat-card__trend">{{ grupo.tag }}</span>
         </div>
-        <span class="stat-card__trend">Prioridad</span>
-      </div>
-      <h3 class="stat-card__title">Pendientes Hoy</h3>
-      <p class="stat-card__value">{{ g.hoy.length }}</p>
-    </button>
-
-    <button type="button" class="stat-card stat-card--button" [class.is-active]="activeGroup() === 'manana'" (click)="selectGroup('manana')">
-      <div class="stat-card__top">
-        <div class="stat-card__icon stat-card__icon--blue">
-          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
-        </div>
-        <span class="stat-card__trend">Preparar</span>
-      </div>
-      <h3 class="stat-card__title">Pendientes Mañana</h3>
-      <p class="stat-card__value">{{ g.manana.length }}</p>
-    </button>
-
-    <button type="button" class="stat-card stat-card--button" [class.is-active]="activeGroup() === 'listos'" (click)="selectGroup('listos')">
-      <div class="stat-card__top">
-        <div class="stat-card__icon stat-card__icon--green">
-          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>
-        </div>
-        <span class="stat-card__trend">Avisar</span>
-      </div>
-      <h3 class="stat-card__title">Listos para Recoger</h3>
-      <p class="stat-card__value">{{ g.listos.length }}</p>
-    </button>
-
+        <h3 class="stat-card__title">{{ grupo.title }}</h3>
+        <p class="stat-card__value">{{ loading() || error() ? '—' : items.length }}</p>
+        <p class="dash-counts">
+          <span class="dash-tipo dash-tipo--arreglo">Arreglos: {{ loading() || error() ? '—' : conteo.arreglos }}</span>
+          @if (verPedidos()) { <span class="dash-tipo dash-tipo--pedido">Pedidos: {{ conteo.pedidos }}</span> }
+        </p>
+      </button>
+    }
   </div>
 
-  <!-- Lista principal + próximas entregas -->
-  <div class="u-grid u-grid-cols-1 lg:u-grid-cols-3 u-gap-6 dash-main">
+  @if (verPedidos()) {
+    <div class="dash-filtros" role="group" aria-label="Tipo de entrega">
+      <button type="button" class="btn btn--outline btn--sm" [attr.aria-pressed]="tipo()==='todos'" (click)="selectType('todos')">Todos</button>
+      <button type="button" class="btn btn--outline btn--sm" [attr.aria-pressed]="tipo()==='arreglo'" (click)="selectType('arreglo')">Arreglos</button>
+      <button type="button" class="btn btn--outline btn--sm" [attr.aria-pressed]="tipo()==='pedido'" (click)="selectType('pedido')">Pedidos</button>
+    </div>
+  }
 
+  <div class="u-grid u-grid-cols-1 lg:u-grid-cols-3 u-gap-6 dash-main">
     @let list = activeList();
-    <div class="card card-pad u-col-span-2 list-card">
+    <section class="card card-pad u-col-span-2 list-card">
       <div class="trend-header u-mb-4">
         <div>
           <h3 class="u-text-lg u-font-bold u-text-dark">{{ list.title }}</h3>
-          <p class="trend-subtitle today-label">@if (list.group === 'listos') { Aún sin entregar } @else { {{ (list.group === 'manana' ? tomorrow : today) | date: "EEEE d 'de' MMMM" }} }</p>
+          <p class="trend-subtitle today-label">
+            @if (list.id==='listos') { Aún sin entregar }
+            @else if (list.id==='atrasadas') { Programadas antes de hoy }
+            @else { {{ (list.id==='manana'? tomorrow : today) | date:"EEEE d 'de' MMMM" }} }
+          </p>
         </div>
-        <p class="trend-total">{{ list.items.length }} <span>{{ list.items.length === 1 ? 'arreglo' : 'arreglos' }}</span></p>
+        <p class="trend-total">{{ loading() || error() ? '—' : list.items.length }}</p>
       </div>
-
       <div class="delivery-list">
-        @for (repair of visibleItems(); track repair.id) {
-          <ng-container *ngTemplateOutlet="row; context: { $implicit: repair, showDate: list.group === 'listos', narrow: false, toAgenda: list.group !== 'listos' }" />
+        @for (item of visibleItems(); track item.tipo+':'+item.id) {
+          <ng-container *ngTemplateOutlet="row; context: { $implicit: item, showDate: list.id==='listos' || list.id==='atrasadas', narrow: false, toAgenda: list.id!=='listos' }" />
         } @empty {
-          <div class="delivery-empty">
-            <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>
-            <p>{{ loading() ? 'Cargando...' : list.empty }}</p>
-          </div>
+          <div class="delivery-empty"><p>{{ loading() ? 'Cargando entregas…' : error() ? 'Entregas no disponibles.' : list.empty }}</p></div>
         }
       </div>
-
-      @if (compact()) {
-        <app-pagination [total]="list.items.length" [pageSize]="compactPageSize" [(page)]="page" />
-      }
-    </div>
-
-    <!-- Próximas entregas (desde pasado mañana), mismo formato que la lista principal -->
-    <div class="card card-pad list-card">
+      @if (compact()) { <app-pagination [total]="list.items.length" [pageSize]="compactPageSize" [(page)]="page" /> }
+    </section>
+    <section class="card card-pad list-card">
       <div class="trend-header u-mb-4">
         <div>
           <h3 class="u-text-lg u-font-bold u-text-dark">Próximas entregas</h3>
           <p class="trend-subtitle">Después de mañana</p>
         </div>
-        <p class="trend-total">{{ upcomingDeliveries().length }}</p>
+        <p class="trend-total">{{ loading() || error() ? '—' : upcomingDeliveries().length }}</p>
       </div>
-
       <div class="delivery-list">
-        @for (repair of visibleUpcoming(); track repair.id) {
-          <ng-container *ngTemplateOutlet="row; context: { $implicit: repair, showDate: true, narrow: true }" />
+        @for (item of visibleUpcoming(); track item.tipo+':'+item.id) {
+          <ng-container *ngTemplateOutlet="row; context: { $implicit: item, showDate: true, narrow: true, toAgenda: false }" />
         } @empty {
-          <div class="delivery-empty">
-            <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
-            <p>{{ loading() ? 'Cargando...' : 'No hay entregas programadas después de mañana.' }}</p>
-          </div>
+          <div class="delivery-empty"><p>{{ loading() ? 'Cargando entregas…' : error() ? 'Entregas no disponibles.' : 'No hay entregas programadas después de mañana.' }}</p></div>
         }
       </div>
-
-      @if (compact()) {
-        <app-pagination [total]="upcomingDeliveries().length" [pageSize]="compactPageSize" [(page)]="upcomingPage" />
-      }
-    </div>
-
+      @if (compact()) { <app-pagination [total]="upcomingDeliveries().length" [pageSize]="compactPageSize" [(page)]="upcomingPage" /> }
+    </section>
   </div>
-
 </div>
 
-<!--
-  Fila de un arreglo: recuadro de hora/fecha, cliente y descripción, estado y teléfono.
-  En la tarjeta angosta (narrow) el estado va debajo del nombre, en lugar de la descripción.
-  toAgenda: el clic lleva a la Agenda (vista de día) en lugar del detalle del cliente.
--->
-<ng-template #row let-repair let-showDate="showDate" let-narrow="narrow" let-toAgenda="toAgenda">
-  <!-- Pendientes de hoy/mañana: vista de día de la Agenda con el arreglo desplegado; el resto, al cliente. -->
-  <a
-    class="delivery-row"
-    [class.delivery-row--narrow]="narrow"
-    [routerLink]="!toAgenda && acceso.canView('clientes') ? ['/clientes', repair.clientId] : (acceso.canView('agenda') && repair.deliveryDate ? ['/agenda'] : (acceso.canView('clientes') ? ['/clientes', repair.clientId] : null))"
-    [queryParams]="(toAgenda || !acceso.canView('clientes')) && acceso.canView('agenda') && repair.deliveryDate ? { fecha: repair.deliveryDate, arreglo: repair.id } : null"
-  >
+<ng-template #row let-item let-showDate="showDate" let-narrow="narrow" let-toAgenda="toAgenda">
+  <a class="delivery-row" [class.delivery-row--narrow]="narrow" [routerLink]="ruta(item,toAgenda)" [queryParams]="parametros(item,toAgenda)">
     <div class="delivery-when">
       @if (showDate) {
-        <span class="delivery-when__main">{{ repair.deliveryDate ? (fromDateKey(repair.deliveryDate) | date: 'd MMM') : '—' }}</span>
-        @if (repair.deliveryTime) {
-          <span class="delivery-when__sub">{{ repair.deliveryTime | time12 }}</span>
-        }
+        <span class="delivery-when__main">{{ item.fecha ? (fromDateKey(item.fecha) | date:'d MMM') : 'Sin fecha' }}</span>
+        @if(item.hora){ <span class="delivery-when__sub">{{ item.hora | time12 }}</span> }
       } @else {
-        <span class="delivery-when__main">{{ repair.deliveryTime ? (repair.deliveryTime | time12) : 'Sin hora' }}</span>
+        <span class="delivery-when__main">{{ item.hora ? (item.hora | time12) : 'Sin hora' }}</span>
       }
     </div>
     <div class="delivery-info">
-      <p class="delivery-name" [title]="repair.clientName">{{ repair.clientName }}</p>
-      @if (narrow) {
-        <div class="delivery-narrow-meta">
-          <app-status-badge [status]="repair.status" />
-          <span class="delivery-code">{{ repair.code }}</span>
-        </div>
-      } @else {
-        <p class="delivery-desc">
-          <span class="delivery-code">{{ repair.code }}</span>
-          {{ repair.description || 'Sin descripción' }}
-        </p>
-      }
+      <p class="delivery-name">{{ item.cliente }}</p>
+      <p class="delivery-desc">
+        <span class="dash-tipo" [class]="'dash-tipo--'+item.tipo">{{ item.tipo==='arreglo' ? 'Arreglo' : 'Pedido' }}</span>
+        <span class="delivery-code">#{{ item.numero }}</span>
+        {{ item.detalle || 'Sin descripción' }}
+      </p>
+      @if(narrow){ <app-status-badge [status]="item.estado" /> }
     </div>
-    @if (!narrow) {
-    <div class="delivery-side">
-      <app-status-badge [status]="repair.status" />
-      @if (repair.clientPhone) {
-        <span class="delivery-phone">
-          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.127.96.361 1.903.7 2.81a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.907.339 1.85.573 2.81.7A2 2 0 0 1 22 16.92z"/></svg>
-          {{ repair.clientPhone }}
-        </span>
-      }
-    </div>
-    }
+    @if(!narrow){ <div class="delivery-side"><app-status-badge [status]="item.estado" /></div> }
   </a>
 </ng-template>

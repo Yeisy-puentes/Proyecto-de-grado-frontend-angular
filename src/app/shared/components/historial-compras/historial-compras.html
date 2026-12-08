@@ -1,6 +1,6 @@
 <section #comprasLista class="card card-pad stack scroll" id="compras-cliente" aria-labelledby="titulo-compras">
  <header class="head">
-  <app-encabezado-historial titulo="Historial de productos comprados" tituloId="titulo-compras">
+  <app-encabezado-historial titulo="Historial de ventas" tituloId="titulo-compras">
    @if(listado(); as historial){
     {{historial.documentos.length}} de {{historial.totalDocumentos}} {{historial.totalDocumentos===1 ? 'documento de venta' : 'documentos de venta'}}
    } @else if(cargando()){Cargando historial…}

@@ -9,6 +9,7 @@ export interface Repair {
   id: number;
   /** Código visible: R001, R002... */
   code: string;
+  numero?: string;
   estadoVisible?:string|null;
   fechaRealEntrega?:string|null;
   clientId: number;
@@ -104,7 +105,7 @@ export function toKey(name: string): string {
     .replace(/\s+/g, '_');
 }
 
-export function repairCode(id: number): string {
+export function repairCode(id: string | number): string {
   return `R${String(id).padStart(3, '0')}`;
 }
 
@@ -112,7 +113,8 @@ export function mapRepair(api: ApiArreglo): Repair {
   const status = toKey(api.nombre_estado);
   return {
     id: api.id_arreglo,
-    code: repairCode(api.numero_visible ? Number(api.numero_visible) : api.id_arreglo),
+    code: repairCode(api.numero_visible ?? api.id_arreglo),
+    numero: String(api.numero_visible ?? api.id_arreglo),
     estadoVisible: api.estado_visible,
     fechaRealEntrega: api.fecha_real_entrega,
     clientId: api.id_cliente,

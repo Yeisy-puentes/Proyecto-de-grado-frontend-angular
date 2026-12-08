@@ -11,7 +11,9 @@
     <form class="panel" (ngSubmit)="save()">
       <h3>{{selected() ? 'Editar rol' : 'Nuevo rol'}}</h3>
       <label for="rol-name">Nombre del rol</label>
-      <input class="input" id="rol-name" name="name" maxlength="50" required [ngModel]="name()" (ngModelChange)="name.set($event)" [readonly]="fixedName()" />
+      <input class="input" id="rol-name" name="name" maxlength="50" required [ngModel]="name()" (ngModelChange)="name.set($event)" [readonly]="fixedName()"
+        [attr.aria-describedby]="fixedName() ? 'rol-nombre-fijo' : null" />
+      @if (fixedName()) { <p class="hint" id="rol-nombre-fijo">El nombre de Administrador está reservado. Puedes editar sus permisos.</p> }
       <fieldset>
         <legend>Acceso por pantalla</legend>
         @for (screen of screens(); track screen.clave) {

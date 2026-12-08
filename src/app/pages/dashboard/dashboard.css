@@ -224,3 +224,14 @@
 @media (min-width: 768px) {
   .stat-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
+
+/* Identificación por tipo sin perder las categorías de entrega. */
+.dash .stat-grid { grid-template-columns: repeat(2, minmax(0,1fr)); }
+.dash .stat-grid > :last-child { grid-column: auto; }
+.dash .stat-card__icon { font-weight: 750; font-size: 1.45rem; }
+.dash-counts,.dash-filtros { display: flex; gap: .4rem; flex-wrap: wrap; }
+.dash-tipo { display: inline-block; margin-inline-end: .2rem; padding: .15rem .45rem; border-radius: .4rem; font-size: .75rem; font-weight: 650; }
+.dash-tipo--arreglo { background: #dbeafe; color: #1e40af; }
+.dash-tipo--pedido { background: #ede9fe; color: #5b21b6; }
+.dash-filtros button[aria-pressed=true] { background: #1e3a8a; color: #fff; border-color: #1e3a8a; }
+@media (min-width: 1024px) { .dash .stat-grid { grid-template-columns: repeat(4,minmax(0,1fr)); } }

@@ -1,48 +1,24 @@
 import { DatePipe, NgTemplateOutlet } from '@angular/common';
+import { HttpClient } from '@angular/common/http';
 import { Component, DestroyRef, OnInit, afterNextRender, computed, inject, signal } from '@angular/core';
-import { ActivatedRoute, RouterLink } from '@angular/router';
+import { RouterLink } from '@angular/router';
+import { firstValueFrom } from 'rxjs';
+import { environment } from '../../../environments/environment';
 import { AuthService } from '../../core/auth/auth.service';
-import { Repair } from '../../core/models/repair.model';
-import { RepairService } from '../../core/services/repair.service';
-import { ToastService } from '../../core/services/toast.service';
-import { fromDateKey, toDateKey, todayKey } from '../../core/utils/date.utils';
-import { apiErrorMessage } from '../../core/utils/http-error';
+import { hoyColombia } from '../../core/utils/calendario-colombia';
+import { fromDateKey, toDateKey } from '../../core/utils/date.utils';
 import { urlPage, urlParam } from '../../core/utils/url-state';
 import { Pagination, paginate } from '../../shared/components/pagination/pagination';
 import { StatusBadge } from '../../shared/components/status-badge/status-badge';
 import { Time12Pipe } from '../../shared/pipes/time12.pipe';
+import { EntregaDashboard, GrupoEntrega, TipoEntrega, agruparEntregas, contarEntregas } from './entregas-dashboard';
 
-/** Grupos que se pueden ver en la tarjeta principal (se eligen con las tarjetas de arriba). */
-type DeliveryGroup = 'hoy' | 'manana' | 'listos';
-
-const GROUP_TITLES: Record<DeliveryGroup, { title: string; empty: string }> = {
-  hoy: { title: 'Pendientes de hoy', empty: 'No hay arreglos pendientes para entregar hoy.' },
-  manana: { title: 'Pendientes de mañana', empty: 'No hay arreglos pendientes para entregar mañana.' },
-  listos: { title: 'Listos para recoger', empty: 'No hay arreglos listos esperando al cliente.' },
-};
-
-/**
- * Desde este ancho el dashboard ocupa justo el alto de la pantalla y la lista se desplaza por
- * dentro de su tarjeta; por debajo (celular / tableta, una sola columna) las listas se paginan.
- */
-const COMPACT_QUERY = '(max-width: 1023px)';
-const COMPACT_PAGE_SIZE = 5;
-
-/** Por fecha de entrega y, dentro del mismo día, por hora (los que no tienen hora van al final). */
-function byDelivery(a: Repair, b: Repair): number {
-  return (
-    (a.deliveryDate ?? '9999').localeCompare(b.deliveryDate ?? '9999') ||
-    (a.deliveryTime ?? '99:99').localeCompare(b.deliveryTime ?? '99:99')
-  );
-}
-
-/** Del más reciente al más antiguo por fecha y hora de entrega (los que no tienen fecha/hora van al final). */
-function byDeliveryDesc(a: Repair, b: Repair): number {
-  return (
-    (b.deliveryDate ?? '').localeCompare(a.deliveryDate ?? '') ||
-    (b.deliveryTime ?? '').localeCompare(a.deliveryTime ?? '')
-  );
-}
+const GROUPS = [
+  {id:'hoy',title:'Pendientes de hoy',clase:'orange',tag:'Prioridad',icono:'◷',empty:'No hay entregas pendientes para hoy.'},
+  {id:'manana',title:'Pendientes de mañana',clase:'blue',tag:'Preparar',icono:'▦',empty:'No hay entregas pendientes para mañana.'},
+  {id:'listos',title:'Listos para recoger',clase:'green',tag:'Avisar',icono:'✓',empty:'No hay entregas listas esperando al cliente.'},
+  {id:'atrasadas',title:'Entregas atrasadas',clase:'orange',tag:'Revisar',icono:'!',empty:'No hay entregas atrasadas.'},
+] as const;
 
 @Component({
   selector: 'app-dashboard',
@@ -51,32 +27,32 @@ function byDeliveryDesc(a: Repair, b: Repair): number {
   styleUrl: './dashboard.css',
 })
 export class Dashboard implements OnInit {
-  private readonly repairService = inject(RepairService);
-  private readonly toast = inject(ToastService);
+  private readonly http = inject(HttpClient);
   protected readonly acceso = inject(AuthService);
-  private readonly initialGroup = inject(ActivatedRoute).snapshot.queryParamMap.has('grupo');
+  protected readonly loading = signal(true);
   protected readonly error = signal(false);
-
+  protected readonly verPedidos = signal(false);
+  private readonly entregas = signal<EntregaDashboard[]>([]);
   protected readonly fromDateKey = fromDateKey;
-  protected readonly loading = this.repairService.loading;
+  protected readonly contar = contarEntregas;
+  protected readonly grupos = GROUPS;
 
-  protected readonly today = new Date();
-  private readonly todayKey = todayKey();
+  private readonly todayKey = hoyColombia();
+  protected readonly today = fromDateKey(this.todayKey);
   protected readonly tomorrow = new Date(this.today.getFullYear(), this.today.getMonth(), this.today.getDate() + 1);
   private readonly tomorrowKey = toDateKey(this.tomorrow);
 
-  /** Pantalla angosta: las listas se paginan en vez de desplazarse por dentro. */
   protected readonly compact = signal(false);
-  protected readonly compactPageSize = COMPACT_PAGE_SIZE;
-  // Páginas y grupo elegido en la URL, para conservarlos al volver del detalle de un cliente.
+  protected readonly compactPageSize = 5;
   protected readonly page = urlPage('pagina');
   protected readonly upcomingPage = urlPage('proximas');
+  protected readonly activeGroup = urlParam<GrupoEntrega>('grupo', 'hoy', ['hoy','manana','listos','atrasadas']);
+  protected readonly tipo = urlParam<TipoEntrega|'todos'>('tipo', 'todos', ['todos','arreglo','pedido']);
 
   constructor() {
     const destroyRef = inject(DestroyRef);
-    // Solo en el navegador (matchMedia no existe en SSR).
     afterNextRender(() => {
-      const mq = window.matchMedia(COMPACT_QUERY);
+      const mq = window.matchMedia('(max-width: 1023px)');
       const update = (): void => this.compact.set(mq.matches);
       update();
       mq.addEventListener('change', update);
@@ -84,61 +60,62 @@ export class Dashboard implements OnInit {
     });
   }
 
-  async ngOnInit(): Promise<void> {
+  async ngOnInit() { await this.cargar(); }
+
+  protected async cargar() {
+    this.loading.set(true);
+    this.error.set(false);
     try {
-      await this.repairService.load('tablero');
-      if (!this.initialGroup && this.activeGroup() === 'hoy' && !this.groups().hoy.length && this.groups().listos.length) this.selectGroup('listos');
-    } catch (err) {
+      const r = await firstValueFrom(this.http.get<{arreglos:EntregaDashboard[];pedidos:EntregaDashboard[];verPedidos:boolean}>(
+        environment.apiUrl + '/dashboard-entregas'));
+      this.verPedidos.set(r.verPedidos);
+      if (!r.verPedidos && this.tipo()==='pedido') this.tipo.set('todos');
+      this.entregas.set([...r.arreglos,...r.pedidos]);
+    } catch {
+      this.entregas.set([]);
       this.error.set(true);
-      this.toast.error(apiErrorMessage(err, 'No se pudo cargar el dashboard'));
+    } finally {
+      this.loading.set(false);
     }
   }
 
-  /** Arreglos que aún no se han entregado, ordenados por fecha y hora de entrega. */
-  private readonly notDelivered = computed(() =>
-    this.repairService
-      .repairs()
-      .filter((r) => r.status !== 'entregado' && r.status !== 'dado_de_baja')
-      .sort(byDelivery),
-  );
+  protected readonly groups = computed(() => agruparEntregas(this.entregas(), this.todayKey, this.tomorrowKey));
 
-  protected readonly groups = computed<Record<DeliveryGroup, Repair[]>>(() => {
-    const list = this.notDelivered();
-    return {
-      // Se debe entregar aunque ya esté listo o todavía se encuentre en taller.
-      hoy: list.filter((r) => r.deliveryDate === this.todayKey),
-      manana: list.filter((r) => r.deliveryDate === this.tomorrowKey),
-      // Listos: todos, del más reciente al más antiguo por fecha de entrega.
-      listos: list.filter((r) => r.status === 'listo').sort(byDeliveryDesc),
-    };
-  });
-
-  /** Grupo que muestra la tarjeta principal; cambia al hacer clic en las tarjetas de arriba. */
-  protected readonly activeGroup = urlParam<DeliveryGroup>('grupo', 'hoy', ['hoy', 'manana', 'listos']);
-
-  protected selectGroup(group: DeliveryGroup): void {
+  protected selectGroup(group: GrupoEntrega) {
     this.activeGroup.set(group);
     this.page.set(1);
   }
 
+  protected selectType(tipo: TipoEntrega|'todos') {
+    this.tipo.set(tipo);
+    this.page.set(1);
+    this.upcomingPage.set(1);
+  }
+
+  private filtrar(items: EntregaDashboard[]) {
+    const tipo = this.tipo();
+    return tipo==='todos' ? items : items.filter(e=>e.tipo===tipo);
+  }
+
   protected readonly activeList = computed(() => {
     const group = this.activeGroup();
-    return { group, ...GROUP_TITLES[group], items: this.groups()[group] };
+    return { ...GROUPS.find(g=>g.id===group)!, items: this.filtrar(this.groups()[group]) };
   });
+  protected readonly visibleItems = computed(() => this.compact()
+    ? paginate(this.activeList().items, this.page(), this.compactPageSize) : this.activeList().items);
+  protected readonly upcomingDeliveries = computed(() => this.filtrar(this.groups().proximas));
+  protected readonly visibleUpcoming = computed(() => this.compact()
+    ? paginate(this.upcomingDeliveries(), this.upcomingPage(), this.compactPageSize) : this.upcomingDeliveries());
 
-  /** En celular, solo la página actual; en pantallas grandes, toda la lista (con scroll interno). */
-  protected readonly visibleItems = computed(() => {
-    const items = this.activeList().items;
-    return this.compact() ? paginate(items, this.page(), COMPACT_PAGE_SIZE) : items;
-  });
-
-  /** Próximas entregas: desde pasado mañana en adelante, por fecha y hora. */
-  protected readonly upcomingDeliveries = computed(() =>
-    this.notDelivered().filter((r) => r.deliveryDate && r.deliveryDate > this.tomorrowKey),
-  );
-
-  protected readonly visibleUpcoming = computed(() => {
-    const items = this.upcomingDeliveries();
-    return this.compact() ? paginate(items, this.upcomingPage(), COMPACT_PAGE_SIZE) : items;
-  });
+  protected ruta(e: EntregaDashboard, agenda: boolean) {
+    if (e.tipo==='pedido' && this.acceso.canView('pedidos')) return ['/clientes',e.clienteId,'pedidos'];
+    if (agenda && e.fecha && this.acceso.canView('agenda')) return ['/agenda'];
+    if (this.acceso.canView('clientes')) return ['/clientes',e.clienteId];
+    return e.fecha && this.acceso.canView('agenda') ? ['/agenda'] : null;
+  }
+  protected parametros(e: EntregaDashboard, agenda: boolean) {
+    if (e.tipo==='pedido' && this.acceso.canView('pedidos')) return {pedido:e.id};
+    return this.ruta(e,agenda)?.[0]==='/agenda' ? {fecha:e.fecha,...e.tipo==='arreglo'&&{arreglo:e.id}} :
+      e.tipo==='arreglo' && this.acceso.canView('clientes') ? {arreglo:e.id} : null;
+  }
 }

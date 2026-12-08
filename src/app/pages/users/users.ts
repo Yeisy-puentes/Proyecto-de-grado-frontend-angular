@@ -77,7 +77,7 @@ export class Users implements OnInit {
     this.form.reset({
       name: account?.nombre_completo ?? '',
       email: account?.correo ?? '',
-      role: account?.id_rol ?? this.roles().find(r => r.nombre_rol === 'Empleado')?.id_rol ?? 0,
+      role: account?.id_rol ?? 0,
       enabled: account ? !!account.activo : true,
       password: '',
     });

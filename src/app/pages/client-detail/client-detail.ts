@@ -10,7 +10,7 @@ import { DatePipe, Location } from '@angular/common';
 import { afterNextRender, Component, ElementRef, Injector, OnInit, computed, inject, input, signal, viewChild } from '@angular/core';
 import { ActivatedRoute, Router } from '@angular/router';
 import { Client, ClientFormData } from '../../core/models/client.model';
-import { DEFAULT_PAYMENT_METHOD, PAYMENT_METHODS, Payment, PaymentMethod, Repair, RepairStatus } from '../../core/models/repair.model';
+import { DEFAULT_PAYMENT_METHOD, PAYMENT_METHODS, STATUS_LABELS, Payment, PaymentMethod, Repair, RepairStatus } from '../../core/models/repair.model';
 import { ClientService } from '../../core/services/client.service';
 import { ConfirmService } from '../../core/services/confirm.service';
 import { PaymentService } from '../../core/services/payment.service';
@@ -62,6 +62,7 @@ export class ClientDetail implements OnInit {
   protected readonly compras = viewChild<HistorialCompras>('comprasCliente');
   private readonly injector = inject(Injector);
 
+  protected readonly statusLabels = STATUS_LABELS;
   protected readonly fromDateKey = fromDateKey;
   protected readonly loading = signal(true);
   protected readonly client = signal<Client | null>(null);
@@ -140,11 +141,35 @@ export class ClientDetail implements OnInit {
   );
 
   // ---------- Saldo pendiente ----------
+  protected readonly arreglosConSaldo = computed(() =>
+    this.clientRepairs().filter(r => r.saldoConocido && r.balance > 0));
+  protected abrirArregloConSaldo(arreglo: Repair): void {
+    this.searchId.set('');
+    this.statusFilter.set('all');
+    this.dateFrom.set('');
+    this.dateTo.set('');
+    this.showPageOf(arreglo);
+    this.expand(arreglo);
+    afterNextRender(() => document.getElementById(`repair-${arreglo.id}`)?.scrollIntoView({ block: 'start' }),
+      { injector: this.injector });
+  }
+  protected readonly pedidosConSaldo = computed(() => this.access.canView('pedidos')
+    ? (this.compras()?.saldoVentas()?.detalle ?? []) : []);
   protected readonly stats = computed(() => {
-    const withDebt = this.clientRepairs().filter((r) => r.saldoConocido && r.balance > 0);
+    const repairs = this.clientRepairs();
+    const arreglosConSaldo = this.arreglosConSaldo();
+    const arreglos = arreglosConSaldo.reduce((sum, r) => sum + Math.round(r.balance * 100), 0);
+    const canViewVentas = this.access.canView('pedidos');
+    const compras = this.compras();
+    const saldo = canViewVentas ? compras?.saldoVentas() : null;
+    const ventas = saldo ? Math.round(Number(saldo.pendiente) * 100) : null;
+    const porConciliar = repairs.some(r => !r.saldoConocido) || Number(saldo?.porConciliar ?? 0) > 0;
     return {
-      pending: withDebt.reduce((sum, r) => sum + r.balance, 0),
-      withDebt: withDebt.length,
+      cantidadArreglos: arreglosConSaldo.length, cantidadPedidos: saldo?.cantidad ?? null,
+      arreglos: arreglos / 100, ventas: ventas === null ? null : ventas / 100,
+      pending: (arreglos + (ventas ?? 0)) / 100, canViewVentas, porConciliar,
+      totalDisponible: !canViewVentas || ventas !== null,
+      cargandoVentas: canViewVentas && (!compras || compras.cargandoSaldoVentas()),
     };
   });
 
