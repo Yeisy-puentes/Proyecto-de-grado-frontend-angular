@@ -15,12 +15,12 @@
     <!-- Tarjeta de información del cliente -->
     <div class="card client-card">
       <div class="card-header-gradient u-flex u-items-center u-gap-4 client-header">
-        <div class="client-avatar">{{ client.name.charAt(0) }}</div>
+        <div class="client-avatar" aria-hidden="true">{{ inicialesCliente(client.name) }}</div>
         <div class="u-flex-1">
           <h3 class="u-text-2xl u-font-bold">{{ client.name }}</h3>
-          <p class="client-id">Cliente ID: {{ client.id }}</p>
         </div>
         <div class="client-header__actions">
+          <a class="client-header__btn" [routerLink]="['/clientes', client.id, 'medidas']">Medidas</a>
           @if (access.canManage('clientes')) { <button type="button" class="client-header__btn" (click)="editOpen.set(true)">
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 3a2.83 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5z"/></svg>
             Editar
@@ -28,6 +28,11 @@
           @if (access.canManage('arreglos')) { <button type="button" class="client-header__btn client-header__btn--solid" (click)="newRepairOpen.set(true)">
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
             Nuevo arreglo
+          </button>
+          }
+          @if (access.canManage('pedidos')) { <button type="button" class="client-header__btn client-header__btn--solid" (click)="compras()?.abrirVenta()">
+            <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
+            Agregar venta
           </button> }
         </div>
       </div>
@@ -73,14 +78,14 @@
                 <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>
               }
             </span>
-            <span class="balance-card__label">Saldo pendiente</span>
+            <span class="balance-card__label">Saldo pendiente confirmado</span>
           </div>
           <p class="balance-card__value">{{ balance.pending | cop }}</p>
           <p class="balance-card__hint">
             @if (balance.pending > 0) {
               En {{ balance.withDebt }} {{ balance.withDebt === 1 ? 'arreglo' : 'arreglos' }}
             } @else {
-              El cliente está al día
+              Sin saldo pendiente confirmado
             }
           </p>
         </aside>
@@ -91,15 +96,9 @@
     <div class="card" id="history" #historyCard>
       <div class="u-p-6 u-border-b">
         <div class="u-flex u-items-center u-justify-between u-mb-6">
-          <div class="u-flex u-items-center u-gap-3">
-            <div class="history-icon">
-              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/><line x1="10" y1="9" x2="8" y2="9"/></svg>
-            </div>
-            <div>
-              <h3 class="u-text-lg u-font-bold u-text-dark">Historial de Arreglos</h3>
-              <p class="u-text-sm u-text-muted">{{ filteredRepairs().length }} de {{ clientRepairs().length }} arreglos</p>
-            </div>
-          </div>
+          <app-encabezado-historial titulo="Historial de arreglos">
+            {{ filteredRepairs().length }} de {{ clientRepairs().length }} arreglos
+          </app-encabezado-historial>
         </div>
 
         <!-- Filtros -->
@@ -124,15 +123,16 @@
                 <option value="en_proceso">En Taller</option>
                 <option value="listo">Listo</option>
                 <option value="entregado">Entregado</option>
+                <option value="dado_de_baja">Dado de baja</option>
               </select>
             </div>
             <div class="field">
               <label for="filter-date-from">Desde</label>
-              <input type="date" id="filter-date-from" class="input" [value]="dateFrom()" (change)="dateFrom.set($any($event.target).value)" />
+              <input type="date" appFestivos id="filter-date-from" class="input" [value]="dateFrom()" (change)="dateFrom.set($any($event.target).value)" />
             </div>
             <div class="field">
               <label for="filter-date-to">Hasta</label>
-              <input type="date" id="filter-date-to" class="input" [value]="dateTo()" (change)="dateTo.set($any($event.target).value)" />
+              <input type="date" appFestivos id="filter-date-to" class="input" [value]="dateTo()" (change)="dateTo.set($any($event.target).value)" />
             </div>
           </div>
         </div>
@@ -147,11 +147,11 @@
                 <div class="u-flex-1">
                   <div class="u-flex u-flex-wrap u-items-center u-gap-2 u-mb-2">
                     <span class="u-font-bold u-text-navy u-text-lg">{{ repair.code }}</span>
-                    <app-status-badge [status]="repair.status" />
+                    @if (repair.estadoVisible) { <span class="badge">{{repair.estadoVisible}}</span> } @else { <app-status-badge [status]="repair.status" /> }
                   </div>
                   <p class="u-font-medium repair-row__desc">{{ repair.description }}</p>
                   <div class="u-flex u-flex-wrap u-gap-4 u-text-sm u-mt-1 repair-row__meta">
-                    <div class="u-flex u-items-center u-gap-1"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>Recibido: {{ fromDateKey(repair.receivedDate) | date: 'd MMM y' }}@if (repair.receivedTime) {, {{ repair.receivedTime | time12 }}}</div>
+                    <div class="u-flex u-items-center u-gap-1"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>Recibido: {{ repair.receivedDate ? (fromDateKey(repair.receivedDate) | date: 'd MMM y') : 'sin fecha' }}@if (repair.receivedTime) {, {{ repair.receivedTime | time12 }}}</div>
                     <div class="u-flex u-items-center u-gap-1"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>Entrega: {{ repair.deliveryDate ? (fromDateKey(repair.deliveryDate) | date: 'd MMM y') : 'sin fecha' }}@if (repair.deliveryTime) {, {{ repair.deliveryTime | time12 }}}</div>
                   </div>
                 </div>
@@ -165,6 +165,7 @@
                     <span class="repair-amount__label">Pagado</span>
                     <span class="repair-amount__value" [class.u-text-orange]="repair.balance > 0" [class.u-text-green]="repair.balance <= 0">{{ repair.paid | cop }}</span>
                   </div>
+                  @if (!repair.saldoConocido) { <span class="u-text-xs u-text-muted">Saldo por conciliar</span> }
                   @if (repair.balance > 0) {
                     <div class="repair-amount">
                       <span class="repair-amount__label">Saldo</span>
@@ -172,52 +173,57 @@
                     </div>
                   }
                 </div>
+                <button type="button" class="btn btn--sm repair-toggle"
+                    [attr.aria-expanded]="expandedId() === repair.id" [attr.aria-controls]="'repair-panel-' + repair.id"
+                    [attr.aria-label]="(expandedId() === repair.id ? 'Ocultar detalle de ' : (canWorkOnRepair(repair) ? 'Ver acciones de ' : 'Ver detalle de ')) + repair.code"
+                    (click)="$event.stopPropagation(); toggleExpanded(repair)">
+                  {{ expandedId() === repair.id ? 'Ocultar' : (canWorkOnRepair(repair) ? 'Ver acciones' : 'Ver detalle') }}
+                  <svg class="repair-toggle__arrow" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>
+                </button>
               </div>
             </div>
 
             <!-- Panel expandido: registrar pago + entregar -->
             @if (expandedId() === repair.id) {
-              <div class="u-p-6 expanded-panel">
-                @if (repair.balance > 0 && repair.status !== 'entregado') {
-                  <div class="payment-box">
-                    <div class="u-flex u-justify-between u-items-start u-mb-4 payment-box__head">
-                      <div>
-                        <h4 class="u-font-semibold u-text-dark u-mb-1 u-flex u-items-center u-gap-2">
-                          <svg width="18" height="18" class="payment-box__icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="1" x2="12" y2="23"/><path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg>
-                          Registrar Pago
-                        </h4>
-                        <p class="u-text-sm payment-box__hint">Seleccione el método de pago</p>
-                      </div>
-                      <div class="u-text-right">
-                        <p class="u-text-xs u-mb-1 payment-box__hint">Saldo pendiente</p>
-                        <p class="u-text-2xl u-font-bold u-text-orange">{{ repair.balance | cop }}</p>
-                      </div>
-                    </div>
-
-                    <div class="u-mb-4">
-                      <label class="u-text-sm u-font-medium u-mb-2 payment-box__label">Método de pago</label>
-                      <app-payment-method-selector [(value)]="paymentMethod" />
-                    </div>
-
-                    <!-- Registra todo el saldo pendiente con el método elegido -->
-                    <div class="payment-box__actions">
-                      @if (access.canManage('arreglos')) { <button type="button" class="btn btn--green" [disabled]="busy()" (click)="registerPayment(repair)">
-                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="1" x2="12" y2="23"/><path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg>
-                        Registrar pago
-                      </button> }
+              <div class="u-p-6 expanded-panel" [id]="'repair-panel-' + repair.id">
+                @if (canWorkOnRepair(repair) && repair.status === 'pendiente') {
+                  <div class="repair-stage" role="group" aria-label="Cambiar estado del arreglo">
+                    <p class="repair-stage__label">Cambiar estado</p>
+                    <div class="repair-stage__buttons">
+                      <button type="button" class="btn repair-stage__btn repair-stage__btn--workshop" [disabled]="busy()" (click)="advancePendingRepair(repair, 'en_proceso')">
+                        <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8"/><path d="M12 8v4l3 2"/></svg>
+                        Pasar a En Taller
+                      </button>
+                      <button type="button" class="btn repair-stage__btn repair-stage__btn--ready" [disabled]="busy()" (click)="advancePendingRepair(repair, 'listo')">
+                        <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8"/><path d="m8.5 12 2.5 2.5 4.5-5"/></svg>
+                        Marcar como Listo
+                      </button>
                     </div>
                   </div>
                 }
+                @if (canRegisterPayment(repair)) {
+                  <app-repair-payment-panel [balance]="repair.balance">
+                    <app-payment-method-selector payment-method [(value)]="paymentMethod" />
+                    <div payment-actions class="payment-buttons">
+                      @if (repair.status !== 'entregado') {
+                        <app-baja-trabajo tipo="arreglo" [referencia]="repair.id" (aplicado)="aplicarBaja(repair.id)" />
+                      }
+                      <button type="button" class="btn btn--green" [disabled]="busy()" (click)="registerPayment(repair)">
+                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="1" x2="12" y2="23"/><path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg>
+                        Registrar pago
+                      </button>
+                    </div>
+                  </app-repair-payment-panel>
+                }
 
-                <!-- Historial de pagos (GET /pagos?id_arreglo=) -->
                 <div class="payments-history u-mt-4">
                   <h5 class="u-text-sm u-font-semibold u-mb-2 payment-box__label">Pagos registrados</h5>
                   @for (payment of payments(); track payment.id) {
                     <div class="payments-history__row">
-                      <span class="payments-history__date">{{ fromDateKey(payment.date) | date: 'd MMM y' }}</span>
-                      <span [class]="'badge badge--pago-' + payment.method">{{ payment.methodLabel }}</span>
+                      <span class="payments-history__date">{{ payment.date ? (fromDateKey(payment.date) | date: 'd MMM y') : 'Sin fecha registrada' }}</span>
+                      <span [class]="'badge badge--pago-' + (payment.method || 'otro')">{{ payment.methodLabel }}</span>
                       <span class="u-font-semibold payments-history__amount">{{ payment.amount | cop }}</span>
-                      @if (access.canManage('arreglos')) { <button type="button" class="btn btn--icon btn--ghost payments-history__edit" title="Editar o eliminar pago" aria-label="Editar o eliminar pago" (click)="editingPayment.set(payment)">
+                      @if (canWorkOnRepair(repair) && repair.status !== 'pendiente') { <button type="button" class="btn btn--icon btn--ghost payments-history__edit" title="Editar o eliminar pago" aria-label="Editar o eliminar pago" (click)="editingPayment.set(payment)">
                         <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 3a2.83 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5z"/></svg>
                       </button> }
                     </div>
@@ -226,20 +232,16 @@
                   }
                 </div>
 
-                <!-- Con saldo, el botón verde está en "Registrar Pago"; aquí solo se entrega -->
-                @if (repair.status !== 'entregado' && (repair.status === 'listo' || repair.balance <= 0)) {
+                @if (canWorkOnRepair(repair)) {
                   <div class="repair-actions">
-                    @if (repair.status === 'listo') {
-                      @if (access.canManage('arreglos')) { <button type="button" class="btn btn--outline" [disabled]="busy()" (click)="notifyReady(repair)">
-                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="20" height="16" rx="2"/><polyline points="22,6 12,13 2,6"/></svg>
-                        Reenviar correo
-                      </button> }
+                    @if (!canRegisterPayment(repair)) {
+                      <app-baja-trabajo tipo="arreglo" [referencia]="repair.id" (aplicado)="aplicarBaja(repair.id)" />
                     }
-                    @if (repair.balance <= 0) {
-                      @if (access.canManage('arreglos')) { <button type="button" class="btn btn--green" [disabled]="busy()" (click)="markDelivered(repair)">
-                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>
-                        Marcar como Entregado
-                      </button> }
+                    @if (repair.status === 'listo') {
+                      <button type="button" class="btn btn--outline" [disabled]="busy()" (click)="notifyReady(repair)"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="m2 6 10 7 10-7"/></svg> Reenviar correo</button>
+                    }
+                    @if (repair.status !== 'pendiente' && repair.saldoConocido && repair.balance <= 0) {
+                      <button type="button" class="btn btn--green" [disabled]="busy()" (click)="markDelivered(repair)"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><path d="m22 4-10 10-3-3"/></svg> Marcar como Entregado</button>
                     }
                   </div>
                 }
@@ -257,6 +259,7 @@
         </div>
       }
     </div>
+    @if (access.canView('pedidos')) { <app-historial-compras #comprasCliente [cliente]="client.id" /> }
   } @else if (loading()) {
     <div class="card card-pad empty-state">
       <p>Cargando cliente...</p>

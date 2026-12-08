@@ -1,9 +1,15 @@
+import { marcaDiaNoLaborable, type MarcaDiaNoLaborable } from '../../core/utils/calendario-colombia';
+import { DateHolidaysDirective } from '../../shared/components/date-picker-dialog/date-holidays.directive';
+import { HttpClient } from '@angular/common/http';
+import { RouterLink } from '@angular/router';
+import { environment } from '../../../environments/environment';
 import { AuthService } from '../../core/auth/auth.service';
-import { DatePipe, TitleCasePipe, formatDate } from '@angular/common';
+import { CurrencyPipe, DatePipe, TitleCasePipe, formatDate } from '@angular/common';
 import { Component, OnInit, computed, effect, inject, input, signal, untracked } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { REMINDER_COLORS, Reminder, ReminderColor } from '../../core/models/reminder.model';
-import { Repair, RepairStatus, STATUS_LABELS, statusClass } from '../../core/models/repair.model';
+import { ApiArreglo } from '../../core/models/api.model';
+import { Repair, mapRepair, RepairStatus, STATUS_LABELS, statusClass } from '../../core/models/repair.model';
 import { ConfirmService } from '../../core/services/confirm.service';
 import { ReminderService } from '../../core/services/reminder.service';
 import { RepairService } from '../../core/services/repair.service';
@@ -15,23 +21,32 @@ import { Time12Pipe } from '../../shared/pipes/time12.pipe';
 import { FieldError } from '../../shared/forms/field-error/field-error';
 import { SelectDropdown, SelectOption } from '../../shared/components/select-dropdown/select-dropdown';
 import { FormValidation } from '../../shared/forms/form-validation.directive';
-import { AgendaEvent, WeekDay, WeekView } from './week-view/week-view';
+import { AgendaEvent, AgendaEntrega, WeekDay, WeekView } from './week-view/week-view';
 
 type AgendaView = 'month' | 'week' | 'day';
-type DayFilter = 'all' | 'pendiente' | 'en_proceso' | 'listo' | 'recordatorio';
+type EntregaTipo = 'arreglo' | 'confeccion' | 'producto';
+type DayFilter = 'all' | 'entregado' | 'archivado' | 'pendiente' | 'en_proceso' | 'listo' | 'recordatorio';
 /** Estados que se muestran en la agenda (los entregados ya no son compromisos). */
-type AgendaStatus = Exclude<RepairStatus, 'entregado'>;
+type AgendaStatus = RepairStatus | 'archivado';
 
 interface CalendarDay {
   key: string;
   day: number;
   isOutside: boolean;
   isToday: boolean;
+  noLaborable: MarcaDiaNoLaborable|null;
+  tipos: { tipo: EntregaTipo; count: number; icono: string; etiqueta: string }[];
   events: { type: AgendaStatus | 'recordatorio'; count: number; label: string }[];
 }
 
 /** Los arreglos solo tienen fecha de entrega (sin hora): van primero, luego los recordatorios por hora. */
 type DayEvent = AgendaEvent;
+type DetalleEntrega = {
+  id: string; referencia: string|null; cantidad: number|null; talla: string|null;
+  observaciones: string|null; saldo: string|null; pagado?: string;
+  medida: string|null; fecha_medida: string|null; toma?: object|null;
+};
+type PanelEntrega = { clave: string; estado: 'resumen'|'cargando'|'error'|'listo'; detalle?: DetalleEntrega };
 
 /** Mes abreviado sin punto: "sept", "oct". */
 function shortMonth(date: Date): string {
@@ -43,17 +58,61 @@ const EVENT_LABELS: Record<AgendaStatus | 'recordatorio', [string, string]> = {
   en_proceso: ['en proceso', 'en proceso'],
   listo: ['listo', 'listos'],
   recordatorio: ['recordatorio', 'recordatorios'],
+  entregado: ['entregado', 'entregados'],
+  archivado: ['archivado', 'archivados'],
+  dado_de_baja: ['dado de baja', 'dados de baja'],
 };
 
 @Component({
   selector: 'app-agenda',
-  imports: [FormsModule, DatePipe, TitleCasePipe, CopCurrencyPipe, Time12Pipe, FieldError, FormValidation, WeekView, SelectDropdown],
+  imports: [DateHolidaysDirective, RouterLink, FormsModule, CurrencyPipe, DatePipe, TitleCasePipe, CopCurrencyPipe, Time12Pipe, FieldError, FormValidation, WeekView, SelectDropdown],
   templateUrl: './agenda.html',
   // agenda.touch.css: ajustes para teléfonos y tabletas (aparte por el límite de tamaño por hoja de estilos).
   styleUrls: ['./agenda.css', './agenda.touch.css'],
 })
 export class Agenda implements OnInit {
   protected readonly access = inject(AuthService);
+  private readonly http = inject(HttpClient);
+  private readonly arreglosAgenda = signal<Repair[]>([]);
+  private readonly entregasConFicha = signal<AgendaEntrega[]>([]);
+  protected readonly cargandoEntregas = signal(false);
+  protected readonly errorEntregas = signal(false);
+  protected readonly agendaStatusClass = (s: AgendaStatus | 'recordatorio') => s === 'archivado' ? 'archivado' : statusClass(s);
+  protected estadoAgenda(estado: string|null): AgendaStatus | null {
+    switch (estado?.trim().toLowerCase()) {
+      case 'recibido': case 'pedido': return 'pendiente';
+      case 'en proceso': return 'en_proceso';
+      case 'arreglado': case 'listo': case 'terminado': case 'termidado': return 'listo';
+      case 'entregado': return 'entregado';
+      case 'archivado': return 'archivado';
+      default: return null;
+    }
+  }
+  private readonly rangoEntregas = computed(() => {
+    const vista = this.view();
+    let start: Date;
+    let dias: number;
+    if (vista === 'month') {
+      const m = this.currentMonth();
+      start = new Date(m.getFullYear(), m.getMonth(), 1 - m.getDay());
+      dias = 42;
+    } else {
+      const d = this.selectedDateValue();
+      start = new Date(d.getFullYear(), d.getMonth(), d.getDate() - (vista === 'week' ? d.getDay() : 0));
+      dias = vista === 'week' ? 7 : 1;
+    }
+    return { desde: toDateKey(start), hasta: toDateKey(new Date(start.getFullYear(), start.getMonth(), start.getDate() + dias - 1)) };
+  });
+  private readonly entregasPorDia = computed(() => {
+    const map = new Map<string, AgendaEntrega[]>();
+    for (const item of this.entregasConFicha()) {
+      const rows = map.get(item.fecha) ?? [];
+      rows.push(item);
+      map.set(item.fecha, rows);
+    }
+    return map;
+  });
+
   private readonly repairService = inject(RepairService);
   private readonly toast = inject(ToastService);
   private readonly confirm = inject(ConfirmService);
@@ -81,6 +140,19 @@ export class Agenda implements OnInit {
   readonly arreglo = input<string>();
 
   constructor() {
+    effect((onCleanup) => {
+      const params = this.rangoEntregas();
+      this.arreglosAgenda.set([]);
+      this.entregasConFicha.set([]);
+      this.cargandoEntregas.set(true);
+      this.errorEntregas.set(false);
+      const sub = this.http.get<{arreglos: ApiArreglo[]; eventos: AgendaEntrega[]}>(environment.apiUrl + '/agenda-entregas', {params}).subscribe({
+        next: r => { this.arreglosAgenda.set(r.arreglos.map(mapRepair)); this.entregasConFicha.set(r.eventos); this.cargandoEntregas.set(false); },
+        error: () => { this.errorEntregas.set(true); this.cargandoEntregas.set(false); },
+      });
+      onCleanup(() => sub.unsubscribe());
+    });
+
     // Se reacciona a los parámetros (no solo al iniciar): si ya se está en la Agenda y se
     // elige un arreglo desde las notificaciones, solo cambian ?fecha y ?arreglo.
     effect(() => {
@@ -93,7 +165,7 @@ export class Agenda implements OnInit {
 
   async ngOnInit(): Promise<void> {
     try {
-      await Promise.all([this.repairService.load(), this.reminderService.load()]);
+      await this.reminderService.load();
     } catch (err) {
       this.toast.error(apiErrorMessage(err, 'No se pudo cargar la agenda'));
     }
@@ -104,20 +176,67 @@ export class Agenda implements OnInit {
   protected readonly currentMonth = signal(new Date(this.today.getFullYear(), this.today.getMonth(), 1));
   /** Día seleccionado en la vista de día (yyyy-MM-dd). */
   protected readonly selectedDate = signal(this.todayKey);
-  /** Filtro de la vista de día: por defecto, solo los pendientes. */
-  protected readonly dayFilter = signal<DayFilter>('pendiente');
+  /** Filtro de la vista de día: todos los compromisos. */
+  protected readonly dayFilter = signal<DayFilter>('all');
+  protected readonly tipoEntrega = signal<'todos'|EntregaTipo>('todos');
+  protected readonly categorias = [
+    {tipo:'arreglo', etiqueta:'Arreglos', icono:'A'},
+    {tipo:'confeccion', etiqueta:'Confecciones', icono:'C'},
+    {tipo:'producto', etiqueta:'Otros productos', icono:'P'},
+  ] as const;
+  protected tieneOtrosProductos = computed(()=>this.entregasConFicha().some(p=>p.tipo==='producto')||this.tipoEntrega()==='producto');
+  protected cambiarTipo(tipo:'todos'|EntregaTipo):void {
+    this.tipoEntrega.set(tipo);this.dayFilter.set('all');
+  }
+  private categoria(evento:DayEvent):EntregaTipo|null {
+    return evento.kind==='repair'?'arreglo':evento.kind==='entrega'?evento.item.tipo:null;
+  }
 
-  /** Arreglos que siguen activos (no entregados), con datos del cliente. */
+
+  /** Arreglos con cita en agenda, aunque ya estén entregados. */
   private readonly agendaRepairs = computed(() =>
-    this.repairService.repairs().filter((r) => r.status !== 'entregado' && r.deliveryDate),
+    this.arreglosAgenda().filter((r) => r.status !== 'dado_de_baja' && r.deliveryDate),
   );
 
   // ---------- Vista de mes ----------
-  protected readonly monthDeliveries = computed(() => {
-    const month = this.currentMonth();
-    const prefix = toDateKey(month).slice(0, 7); // yyyy-MM
-    return this.repairService.repairs().filter((r) => r.deliveryDate?.startsWith(prefix)).length;
+  private contarAgenda(eventos: DayEvent[]) {
+    const resumen = { entregados:0, pendientes:0, recordatorios:0, sinEstado:0 };
+    for (const e of eventos) {
+      if (e.kind === 'reminder') { resumen.recordatorios++; continue; }
+      const estado = e.kind === 'repair' ? (e.repair.estadoVisible === 'Archivado' ? 'archivado' : e.repair.status) : this.estadoAgenda(e.item.estado);
+      if (estado === 'entregado') resumen.entregados++;
+      else if (estado === 'pendiente' || estado === 'en_proceso' || estado === 'listo') resumen.pendientes++;
+      else if (estado !== 'archivado') resumen.sinEstado++;
+    }
+    return resumen;
+  }
+
+  protected readonly dayTypeSummary = computed(() => {
+    const eventos=this.allDayEvents();
+    const arreglos=eventos.filter(e=>this.categoria(e)==='arreglo').length;
+    const confecciones=eventos.filter(e=>this.categoria(e)==='confeccion').length;
+    const productos=eventos.filter(e=>this.categoria(e)==='producto').length;
+    const grupos=[arreglos===1?'1 arreglo':arreglos+' arreglos',confecciones===1?'1 confección':confecciones+' confecciones'];
+    if(productos)grupos.push(productos===1?'1 producto con cita':productos+' productos con cita');
+    return grupos.join(' · ');
   });
+
+  protected resumenAgenda(c: ReturnType<Agenda['contarAgenda']>): string {
+    const segmentos = [
+      c.entregados === 1 ? '1 entregado' : `${c.entregados} entregados`,
+      c.pendientes === 1 ? '1 pendiente de entregar' : `${c.pendientes} pendientes de entregar`,
+    ];
+    if (c.recordatorios) segmentos.push(c.recordatorios === 1 ? '1 recordatorio' : `${c.recordatorios} recordatorios`);
+    if (c.sinEstado) segmentos.push(`${c.sinEstado} sin estado definido`);
+    return segmentos.join(' · ');
+  }
+
+  protected readonly monthCounts = computed(() => {
+    const prefix = toDateKey(this.currentMonth()).slice(0, 7);
+    return this.contarAgenda(this.calendarDays().filter(d => d.key.startsWith(prefix)).flatMap(d => this.eventsOn(d.key)));
+  });
+
+  protected readonly marcaDiaNoLaborable=marcaDiaNoLaborable;
 
   protected readonly calendarDays = computed<CalendarDay[]>(() => {
     const month = this.currentMonth();
@@ -132,19 +251,20 @@ export class Agenda implements OnInit {
         day: date.getDate(),
         isOutside: date.getMonth() !== month.getMonth(),
         isToday: key === this.todayKey,
+        noLaborable:marcaDiaNoLaborable(key),
         events: this.eventSummary(key),
+        tipos: this.categorias.map(c=>({...c,count:this.eventsOn(key).filter(e=>this.categoria(e)===c.tipo).length})).filter(c=>c.count>0),
       };
     });
   });
 
   private eventSummary(key: string): CalendarDay['events'] {
-    const repairs = this.agendaRepairs().filter((r) => r.deliveryDate === key);
-    const reminders = this.reminderService.reminders().filter((r) => r.date === key);
-    const types: (AgendaStatus | 'recordatorio')[] = ['pendiente', 'en_proceso', 'listo', 'recordatorio'];
+    const eventos=this.eventsOn(key);
+    const types: (AgendaStatus | 'recordatorio')[] = ['pendiente', 'en_proceso', 'listo', 'entregado', 'archivado', 'recordatorio'];
 
     return types
       .map((type) => {
-        const count = type === 'recordatorio' ? reminders.length : repairs.filter((r) => r.status === type).length;
+        const count = eventos.filter(e=>e.kind==='repair'?(e.repair.estadoVisible==='Archivado'?'archivado':e.repair.status)===type:e.kind==='entrega'?this.estadoAgenda(e.item.estado)===type:type==='recordatorio').length;
         return { type, count, label: `${count} ${EVENT_LABELS[type][count === 1 ? 0 : 1]}` };
       })
       .filter((e) => e.count > 0);
@@ -163,14 +283,11 @@ export class Agenda implements OnInit {
     return Array.from({ length: 7 }, (_, i) => {
       const date = new Date(start.getFullYear(), start.getMonth(), start.getDate() + i);
       const key = toDateKey(date);
-      return { key, weekday: this.weekdays[i], day: date.getDate(), isToday: key === this.todayKey, events: this.eventsOn(key) };
+      return { key, weekday: this.weekdays[i], day: date.getDate(), isToday: key === this.todayKey, noLaborable:marcaDiaNoLaborable(key), events: this.eventsOn(key) };
     });
   });
 
-  /** Entregas visibles en la semana (arreglos activos, como las tarjetas). */
-  protected readonly weekDeliveries = computed(() =>
-    this.weekDays().reduce((total, day) => total + day.events.filter((e) => e.kind === 'repair').length, 0),
-  );
+  protected readonly weekCounts = computed(() => this.contarAgenda(this.weekDays().flatMap(d => d.events)));
 
   /** "4 – 10 de octubre 2026", "28 sept – 4 oct 2026" o "28 dic 2025 – 3 ene 2026". */
   protected readonly weekTitle = computed(() => {
@@ -189,7 +306,7 @@ export class Agenda implements OnInit {
   protected openRepair(key: string, repairId: number): void {
     this.openDay(key);
     // Si el arreglo no está pendiente, se muestran todos para que se vea desplegado.
-    const repair = this.repairService.repairs().find((r) => r.id === repairId);
+    const repair = this.arreglosAgenda().find((r) => r.id === repairId);
     if (repair && repair.status !== 'pendiente') this.dayFilter.set('all');
     this.expandedRepairId.set(repairId);
   }
@@ -199,12 +316,13 @@ export class Agenda implements OnInit {
   private eventsOn(key: string): DayEvent[] {
     const repairs: DayEvent[] = this.agendaRepairs()
       .filter((r) => r.deliveryDate === key)
-      .map((repair) => ({ kind: 'repair', time: repair.deliveryTime ?? '', repair }));
+      .map((repair) => ({ kind: 'repair', time: repair.deliveryTime ?? '99:00', repair }));
     const reminders: DayEvent[] = this.reminderService
       .reminders()
       .filter((r) => r.date === key)
       .map((reminder) => ({ kind: 'reminder', time: reminder.time, reminder }));
-    return [...repairs, ...reminders].sort((a, b) => a.time.localeCompare(b.time));
+    const entregasConFicha: DayEvent[] = (this.entregasPorDia().get(key) ?? []).map(item => ({ kind: 'entrega', time: item.hora ?? '99:00', item }));
+    return [...repairs, ...reminders, ...entregasConFicha].filter(e=>this.tipoEntrega()==='todos'||this.categoria(e)===this.tipoEntrega()).sort((a, b) => a.time.localeCompare(b.time));
   }
 
   private readonly allDayEvents = computed<DayEvent[]>(() => this.eventsOn(this.selectedDate()));
@@ -214,18 +332,20 @@ export class Agenda implements OnInit {
     return this.allDayEvents().filter((e) => {
       if (filter === 'all') return true;
       if (filter === 'recordatorio') return e.kind === 'reminder';
-      return e.kind === 'repair' && e.repair.status === filter;
+      return e.kind === 'repair' ? (e.repair.estadoVisible === 'Archivado' ? 'archivado' : e.repair.status) === filter : e.kind === 'entrega' && this.estadoAgenda(e.item.estado) === filter;
     });
   });
 
   protected readonly dayFilters = computed(() => {
     const events = this.allDayEvents();
     const countRepairs = (status: AgendaStatus) =>
-      events.filter((e) => e.kind === 'repair' && e.repair.status === status).length;
+      events.filter((e) => e.kind === 'repair' ? (e.repair.estadoVisible === 'Archivado' ? 'archivado' : e.repair.status) === status : e.kind === 'entrega' && this.estadoAgenda(e.item.estado) === status).length;
     return [
       { value: 'pendiente' as const, label: 'Pendiente', dot: 'pendiente', count: countRepairs('pendiente') },
       { value: 'en_proceso' as const, label: 'En Taller', dot: 'en-proceso', count: countRepairs('en_proceso') },
       { value: 'listo' as const, label: 'Listo', dot: 'listo', count: countRepairs('listo') },
+      { value: 'entregado' as const, label: 'Entregado', dot: 'entregado', count: countRepairs('entregado') },
+      { value: 'archivado' as const, label: 'Archivado', dot: 'archivado', count: countRepairs('archivado') },
       {
         value: 'recordatorio' as const,
         label: 'Recordatorios',
@@ -235,14 +355,8 @@ export class Agenda implements OnInit {
     ];
   });
 
-  /** Totales del día (sin filtro) para el subtítulo "X entrega(s) · Y recordatorio(s)". */
-  protected readonly dayCounts = computed(() => {
-    const events = this.allDayEvents();
-    return {
-      repairs: events.filter((e) => e.kind === 'repair').length,
-      reminders: events.filter((e) => e.kind === 'reminder').length,
-    };
-  });
+  /** Totales del día independiente del filtro seleccionado. */
+  protected readonly dayCounts = computed(() => this.contarAgenda(this.allDayEvents()));
 
   protected readonly activeFilterLabel = computed(
     () => this.dayFilters().find((f) => f.value === this.dayFilter())?.label ?? '',
@@ -251,8 +365,32 @@ export class Agenda implements OnInit {
   // ---------- Tarjetas de arreglo (vista día) ----------
   protected readonly expandedRepairId = signal<number | null>(null);
   protected readonly changingId = signal<number | null>(null);
+  protected readonly panelEntrega = signal<PanelEntrega|null>(null);
+
+  protected claveEntrega(item: AgendaEntrega): string {
+    return item.fecha+'-'+item.tipo+'-'+(item.pedidoId ?? item.id);
+  }
+
+  protected toggleEntrega(item: AgendaEntrega): void {
+    const clave=this.claveEntrega(item);
+    if(this.panelEntrega()?.clave===clave){this.panelEntrega.set(null);return;}
+    this.expandedRepairId.set(null);
+    const puedeConsultar=this.access.canView('pedidos') && !!item.pedidoId;
+    const panel:PanelEntrega={clave,estado:puedeConsultar?'cargando':'resumen'};
+    this.panelEntrega.set(panel);
+    if(!puedeConsultar) return;
+    this.http.get<{pedidos:DetalleEntrega[]}>(environment.apiUrl+'/pedidos-productos/clientes/'+item.clienteId,{params:{pedido:item.pedidoId!}}).subscribe({
+      next: r => {
+        if(this.panelEntrega()!==panel)return;
+        const detalle=r.pedidos.find(p=>p.id===item.pedidoId);
+        this.panelEntrega.set(detalle?{clave,estado:'listo',detalle}:{clave,estado:'error'});
+      },
+      error: () => { if(this.panelEntrega()===panel)this.panelEntrega.set({clave,estado:'error'}); }
+    });
+  }
 
   protected toggleRepair(id: number): void {
+    this.panelEntrega.set(null);
     this.expandedRepairId.update((current) => (current === id ? null : id));
   }
 
@@ -264,7 +402,8 @@ export class Agenda implements OnInit {
   protected async changeStatus(repair: Repair, status: 'en_proceso' | 'listo'): Promise<void> {
     this.changingId.set(repair.id);
     try {
-      const { email } = await this.repairService.changeStatus(repair.id, status);
+      const { repair: actualizado, email } = await this.repairService.changeStatus(repair.id, status);
+      this.arreglosAgenda.update(rows => rows.map(r => r.id === actualizado.id ? actualizado : r));
       this.toast.success(`Arreglo marcado como "${STATUS_LABELS[status]}"`);
       if (email) {
         email.enviado
@@ -296,13 +435,14 @@ export class Agenda implements OnInit {
       const d = this.selectedDateValue();
       this.currentMonth.set(new Date(d.getFullYear(), d.getMonth(), 1));
     }
-    if (view === 'day' && this.view() !== 'day') this.dayFilter.set('pendiente');
+    if (view === 'day' && this.view() !== 'day') this.dayFilter.set('all');
     this.view.set(view);
   }
 
   protected openDay(key: string): void {
+    if(this.selectedDate()!==key)this.panelEntrega.set(null);
     this.selectedDate.set(key);
-    this.dayFilter.set('pendiente');
+    this.dayFilter.set('all');
     this.view.set('day');
   }
 

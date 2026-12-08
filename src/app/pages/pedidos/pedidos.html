@@ -1,0 +1,268 @@
+<main class="u-container u-stack-6">
+  <header class="section-header">
+    @if (id) { <a class="btn btn--icon btn--ghost" [routerLink]="['/clientes',id]" fragment="compras-cliente" aria-label="Volver al cliente">
+      <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5m7 7-7-7 7-7"/></svg>
+    </a> }
+    <div><h2>{{id ? 'Pedidos y pagos' : 'Gestión de pedidos'}}</h2><p>{{id ? 'Pedidos, abonos y entregas del cliente.' : 'Consulta y gestiona las confecciones, los pagos y las entregas.'}}</p></div>
+    @if (!id && auth.canView('clientes') && auth.canManage('pedidos')) {
+      <button type="button" class="btn btn--primary" [attr.aria-expanded]="nuevoPedidoAbierto()" aria-controls="nuevo-pedido-cliente" (click)="nuevoPedidoAbierto.set(!nuevoPedidoAbierto())">
+        <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
+        Nuevo pedido
+      </button>
+    }
+  </header>
+  @if (error()) { <p class="card card-pad-sm mensaje-error" role="alert">{{error()}}</p> }
+  @if (estado()) { <p class="card card-pad-sm mensaje-ok" role="status">{{estado()}}</p> }
+  @if (!id && nuevoPedidoAbierto() && auth.canView('clientes') && auth.canManage('pedidos')) {
+    <section id="nuevo-pedido-cliente" class="card card-pad u-stack-3" aria-label="Elegir el cliente del nuevo pedido">
+      <h3 class="u-font-semibold u-text-dark">Elige el cliente del nuevo pedido</h3>
+      <label for="pedido-nuevo-cliente">Nombre, cédula o teléfono</label>
+      <input id="pedido-nuevo-cliente" class="input" type="search" maxlength="100" #clienteNuevo (input)="buscarClientes(clienteNuevo.value)" />
+      @for(c of coincidencias();track c.id){
+        <a class="btn btn--outline btn--sm" [routerLink]="['/clientes',c.id]" [queryParams]="{venta:1}">{{c.name}}</a>
+      }
+      @if(mensajeClientes()){<p class="u-text-sm u-text-muted" role="status">{{mensajeClientes()}}</p>}
+    </section>
+  }
+  @if (!id) {
+    <section #gestionPedidos aria-label="Listado de pedidos" class="u-stack-4">
+      <div class="card card-pad-sm filtros-pedidos">
+        <app-search-box class="pedido-busqueda" [value]="consulta()" placeholder="Buscar por cliente, número, producto o documento" (valueChange)="cambiarConsulta($event)" />
+        <div class="field pedido-fecha">
+          <label for="pedido-fecha-filtro">Entrega prevista</label>
+          <input id="pedido-fecha-filtro" class="input" type="date" appFestivos [value]="fechaFiltro()" (change)="cambiarFecha($any($event.target).value)" />
+        </div>
+        @if (consulta() || fechaFiltro() || estadoFiltro()) {
+          <button class="btn btn--outline btn--sm" type="button" (click)="limpiarFiltros()">Limpiar filtros</button>
+        }
+        <div class="pedido-pills u-flex u-items-center u-gap-2" role="group" aria-label="Filtrar por estado">
+          @for(opcion of opcionesEstado();track opcion.value){
+            <button class="pill-btn" [class.is-active]="estadoFiltro()===opcion.value" [attr.aria-pressed]="estadoFiltro()===opcion.value"
+              type="button" (click)="cambiarEstado(opcion.value)">{{opcion.label}} <span class="pill-btn__count">{{opcion.count}}</span></button>
+          }
+        </div>
+        <app-select-dropdown class="pedido-estado-movil" ariaLabel="Filtrar por estado" [options]="opcionesEstado()" [value]="estadoFiltro()" (valueChange)="cambiarEstado($event)" />
+      </div>
+      <div class="table-wrap">
+        <div class="table-scroll" (scroll)="cerrarMenuEstado()">
+          <table class="data-table gestion-pedidos-tabla" [attr.aria-busy]="cargando()">
+            <thead><tr><th scope="col">Referencia / Cliente</th><th scope="col">Producto</th><th scope="col">Entrega prevista</th><th scope="col">Estado</th><th scope="col">Pago</th><th scope="col" class="text-right">Acciones</th></tr></thead>
+            <tbody>
+              @if(cargando()){<tr><td colspan="6" class="pedido-tabla-mensaje" role="status">Consultando pedidos…</td></tr>}
+              @else if(!errorCarga()){
+                @for(p of pedidos();track p.id){
+                  @let abierto = pedidoAbierto()===p.id;
+                  <tr [class.pedido-seleccionado]="abierto">
+                    <td><strong class="u-text-navy">#{{p.numero}}</strong><div class="u-text-sm u-text-muted">{{p.cliente}}</div></td>
+                    <td><strong>{{p.producto || 'Producto sin nombre'}}</strong><div class="u-text-sm u-text-muted">{{aMedida(p) ? 'Sobre medidas' : (p.talla || 'Sin talla')}} @if(p.cantidad!=null){ · {{p.cantidad}} un. }</div></td>
+                    <td>{{(p.prevista | date:'mediumDate':'+0000') || 'Sin fecha'}} @if(p.hora){<div class="u-text-sm u-text-muted">{{p.hora | time12}}</div>}</td>
+                    <td>
+                      @if(puedeCambiarEstado(p)){
+                        <button type="button" class="status-trigger" [class.is-open]="menuEstado()?.pedido?.id===p.id" [disabled]="guardando()"
+                          aria-haspopup="menu" [attr.aria-controls]="menuEstado()?.pedido?.id===p.id ? 'pedido-menu-estado' : null"
+                          [attr.aria-expanded]="menuEstado()?.pedido?.id===p.id" [attr.aria-label]="'Cambiar estado del pedido #'+p.numero+': '+p.estado" (click)="abrirMenuEstado(p,$event)">
+                          <ng-container [ngTemplateOutlet]="estadoPedido" [ngTemplateOutletContext]="{$implicit:p}" />
+                          <svg class="status-trigger__chevron" aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="m6 9 6 6 6-6"/></svg>
+                        </button>
+                      } @else { <ng-container [ngTemplateOutlet]="estadoPedido" [ngTemplateOutletContext]="{$implicit:p}" /> }
+                    </td>
+                    <td><strong>{{p.pagado | currency:'COP':'$':'1.0-2'}}</strong><div class="u-text-sm u-text-muted">{{p.saldo===null ? 'Saldo por conciliar' : (saldo(p)===0 ? 'Pagado' : 'Saldo '+(saldo(p) | currency:'COP':'$':'1.0-2'))}}</div></td>
+                    <td class="text-right">
+                      <div class="row-actions">
+                        @if (auth.canManage('pedidos') && puedeMover(p) && (saldo(p)??0)>0) {
+                          <button class="btn btn--icon btn--ghost btn-pay" [class.is-debt]="p.estado==='Entregado'" type="button" title="Registrar abono"
+                            [attr.aria-label]="'Registrar abono del pedido #'+p.numero" [disabled]="guardando()" (click)="abrirMovimientoFila(p,'abono')">
+                            <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 1v22m5-18H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg>
+                          </button>
+                        }
+                        <a class="btn btn--icon btn--ghost" title="Ver detalle" [attr.aria-label]="'Ver detalle del pedido #'+p.numero"
+                          [routerLink]="['/clientes',p.cliente_id,'pedidos']" [queryParams]="{pedido:p.id}">
+                          <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>
+                        </a>
+                        <button type="button" class="btn btn--icon btn--ghost pedido-tabla-accion" [title]="abierto ? 'Ocultar acciones' : 'Ver acciones'"
+                          [attr.aria-label]="(abierto ? 'Ocultar acciones del pedido #' : 'Ver acciones del pedido #')+p.numero"
+                          [attr.aria-expanded]="abierto" [attr.aria-controls]="abierto ? 'resumen-tabla-'+p.id : null" (click)="togglePedido(p.id)">
+                          <svg aria-hidden="true" [class.is-open]="abierto" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="m6 9 6 6 6-6"/></svg>
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
+                  @if(abierto){
+                    <tr><td colspan="6" class="pedido-tabla-detalle" [id]="'resumen-tabla-'+p.id">
+                      <div class="u-stack-4"><ng-container [ngTemplateOutlet]="detallePedido" [ngTemplateOutletContext]="{$implicit:p}" /></div>
+                    </td></tr>
+                  }
+                } @empty {<tr><td colspan="6" class="pedido-tabla-mensaje">No hay pedidos que coincidan con los filtros.</td></tr>}
+              }
+            </tbody>
+          </table>
+        </div>
+      </div>
+      <app-pagination [total]="total()" [pageSize]="pageSize" [page]="pagina()" (pageChange)="cambiarPagina($event)" [scrollAnchor]="gestionPedidos" />
+    </section>
+  } @else {
+  <section class="u-stack-4" aria-labelledby="pedidos-registro">
+    <h3 id="pedidos-registro" class="u-text-navy u-font-bold">{{id ? 'Pedidos del cliente' : 'Pedidos registrados'}}</h3>
+    @if (enfocado() && id) { <button class="btn btn--outline btn--sm" type="button" [disabled]="cargando()" (click)="verTodos()">Ver todos los pedidos del cliente</button> }
+    @if (cargando()) { <p class="card card-pad-sm u-text-muted" role="status">Consultando pedidos…</p> }
+    @for (p of pedidos(); track p.id) {
+      <article class="card card--bordered ficha">
+        <div class="encabezado orden">
+          <div><h4 class="u-font-bold">Pedido #{{p.numero}} · {{p.producto || 'Producto sin nombre'}}</h4><p class="u-text-sm">@if(p.referencia){ {{p.referencia}} · }{{aMedida(p) ? 'Sobre medidas' : (p.talla || 'Talla sin registrar')}} · Cantidad {{p.cantidad ?? 'sin registrar'}}</p></div>
+          <span class="etiqueta" [class.etiqueta-listo]="p.estado==='Listo'" [class.etiqueta-pendiente]="p.estado==='Pedido'">{{p.estado || 'Sin estado'}}</span>
+        </div>
+        <div class="card-pad u-stack-4"><ng-container [ngTemplateOutlet]="detallePedido" [ngTemplateOutletContext]="{$implicit:p}" /></div>
+      </article>
+    } @empty { @if(!cargando() && !error()){<p class="card card-pad u-text-muted">Este cliente no tiene pedidos para mostrar.</p>} }
+    @if(siguiente()){<button class="btn btn--outline" type="button" [disabled]="cargando()" (click)="cargar(siguiente())">Ver más pedidos</button>}
+  </section>
+  }
+</main>
+
+@if(menuEstado();as menu){
+  <div id="pedido-menu-estado" class="status-menu" role="menu" aria-label="Cambiar estado del pedido"
+    [style.top.px]="menu.top" [style.left.px]="menu.left" (click)="$event.stopPropagation()" (keydown)="tecladoEstado($event)">
+    <p class="status-menu__title">Cambiar estado de #{{menu.pedido.numero}}</p>
+    @if(menu.pedido.estado==='Pedido'){
+      <button type="button" class="status-menu__item" role="menuitem" (click)="elegirEstadoFila(menu.pedido,'listo')">
+        <app-status-badge status="listo" /> Marcar como listo
+      </button>
+    }
+    @if(menu.pedido.saldo!==null){
+      <button type="button" class="status-menu__item" role="menuitem" (click)="elegirEstadoFila(menu.pedido,'entrega')">
+        <app-status-badge status="entregado" /> Registrar entrega
+      </button>
+    } @else {
+      <p class="status-menu__title">Concilia el saldo antes de registrar la entrega.</p>
+    }
+  </div>
+}
+<ng-template #estadoPedido let-p>
+  @if(estiloEstado(p.estado);as estilo){
+    <app-status-badge [status]="estilo" [etiqueta]="p.estado" />
+  } @else { <span class="badge">{{p.estado || 'Sin estado'}}</span> }
+</ng-template>
+
+<ng-template #detallePedido let-p>
+          @if (!id) {
+            <a [routerLink]="['/clientes',p.cliente_id]">{{p.cliente}}</a>
+            <a class="btn btn--outline btn--sm" [routerLink]="['/clientes',p.cliente_id,'pedidos']" [queryParams]="{pedido:p.id}">Abrir pedido completo</a>
+          }
+          @if (enfocado()===p.id) {
+            <section class="detalle-seccion u-stack-3" [attr.aria-labelledby]="'producto-'+p.id">
+              <h5 class="u-font-bold u-text-navy" [id]="'producto-'+p.id">Producto y confección</h5>
+              <dl class="rejilla datos">
+                <div><dt>Producto</dt><dd>{{p.producto?.trim() || 'Sin registrar'}}</dd></div>
+                <div><dt>Referencia</dt><dd>{{p.referencia?.trim() || 'Sin registrar'}}</dd></div>
+                <div><dt>Modalidad</dt><dd>{{ aMedida(p) ? 'Sobre medidas' : (p.modalidad==='talla' || p.talla?.trim() ? 'Por talla' : 'Sin registrar') }}</dd></div>
+                @if (!aMedida(p)) { <div><dt>Talla</dt><dd>{{p.talla?.trim() || 'Sin registrar'}}</dd></div> }
+                <div><dt>Cantidad</dt><dd>{{p.cantidad ?? 'Sin registrar'}}</dd></div>
+                @if (p.referido_por?.trim()) { <div><dt>Referido por</dt><dd>{{p.referido_por}}</dd></div> }
+              </dl>
+              <div class="detalle-nota">
+                <p class="u-font-semibold">Observaciones del producto</p>
+                <p class="nota">{{p.observaciones?.trim() || 'Sin observaciones registradas.'}}</p>
+              </div>
+            </section>
+            @if (aMedida(p) || p.medida) {
+              <section class="detalle-seccion u-stack-3" [attr.aria-labelledby]="'medidas-'+p.id">
+                <div class="orden">
+                  <div><h5 class="u-font-bold u-text-navy" [id]="'medidas-'+p.id">Medidas del pedido</h5>
+                    @if (p.toma) { <p class="u-text-sm u-text-muted">Toma #{{p.medida}} · {{(p.fecha_medida | date:'longDate':'+0000') || 'Fecha sin registrar'}}</p> }
+                  </div>
+                  <a class="btn btn--ghost btn--sm" [routerLink]="['/clientes',p.cliente_id,'medidas']">Ver historial de medidas</a>
+                </div>
+                @let dimensiones = medidasRegistradas(p);
+                @if (dimensiones.length) {
+                  <dl class="rejilla medidas-datos">
+                    @for (m of dimensiones; track m.clave) { <div><dt>{{m.label}}</dt><dd>{{m.valor}}</dd></div> }
+                  </dl>
+                } @else {
+                  <p class="u-text-sm u-text-muted">{{p.toma ? 'La toma no tiene medidas registradas.' : 'No hay una toma de medidas vinculada a este pedido.'}}</p>
+                }
+                @if (p.toma?.observaciones?.trim()) {
+                  <div class="detalle-nota"><p class="u-font-semibold">Observaciones de la toma</p><p class="nota">{{p.toma?.observaciones}}</p></div>
+                }
+              </section>
+            }
+            <section class="detalle-seccion u-stack-3" [attr.aria-labelledby]="'venta-'+p.id">
+              <h5 class="u-font-bold u-text-navy" [id]="'venta-'+p.id">Venta y entrega</h5>
+              <dl class="rejilla datos">
+                <div><dt>Documento</dt><dd>{{p.documento_numero ? (p.documento_tipo==='factura' ? 'Factura ' : 'Remisión ') + p.documento_numero : 'Sin documento asociado'}}</dd></div>
+                <div><dt>Fecha de registro</dt><dd>{{(p.ingreso | date:'mediumDate':'+0000') || 'Sin registrar'}}</dd></div>
+                <div><dt>Entrega prevista</dt><dd>{{(p.prevista | date:'mediumDate':'+0000') || 'Sin fecha'}} {{p.hora | time12}}</dd></div>
+                @if (p.entrega) { <div><dt>Entrega realizada</dt><dd>{{p.entrega | date:'mediumDate':'+0000'}} {{p.hora_entrega | time12}}</dd></div> }
+                @if (p.precio_unitario != null) { <div><dt>Precio unitario</dt><dd>{{p.precio_unitario | currency:'COP':'$':'1.0-2'}}</dd></div> }
+                <div><dt>Subtotal</dt><dd>{{(p.valor | currency:'COP':'$':'1.0-2') || 'Sin registrar'}}</dd></div>
+                <div><dt>Descuento</dt><dd>{{(p.descuento | currency:'COP':'$':'1.0-2') || 'Sin registrar'}}</dd></div>
+                <div><dt>Pagos registrados</dt><dd>{{p.pagado | currency:'COP':'$':'1.0-2'}}</dd></div>
+                <div><dt>Saldo</dt><dd>{{p.saldo===null ? 'Por conciliar' : (saldo(p) | currency:'COP':'$':'1.0-2')}}</dd></div>
+              </dl>
+            </section>
+          } @else {
+            @if (p.medida) {
+              <a [routerLink]="['/clientes',p.cliente_id,'medidas']">Ficha de medidas #{{p.medida}} · {{(p.fecha_medida | date:'mediumDate':'+0000') || 'Sin fecha'}}</a>
+            }
+            <dl class="rejilla datos">
+              <div><dt>Valor</dt><dd>{{(p.valor | currency:'COP':'$':'1.0-2') || 'Sin registrar'}}</dd></div>
+              <div><dt>Descuento</dt><dd>{{(p.descuento | currency:'COP':'$':'1.0-2') || 'Sin registrar'}}</dd></div>
+              <div><dt>Saldo</dt><dd>{{p.saldo===null ? 'Por conciliar' : (saldo(p) | currency:'COP':'$':'1.0-2')}}</dd></div>
+              <div><dt>Entrega prevista</dt><dd>{{(p.prevista | date:'mediumDate':'+0000') || 'Sin fecha'}} {{p.hora}}</dd></div>
+              @if (p.entrega) { <div><dt>Entrega realizada</dt><dd>{{p.entrega | date:'mediumDate':'+0000'}}</dd></div> }
+            </dl>
+            @if (p.referido_por) { <p class="u-text-sm nota"><strong>Referido por:</strong> {{p.referido_por}}</p> }
+            @if (p.observaciones) { <p class="u-text-sm nota">{{p.observaciones}}</p> }
+          }
+          <h5 class="u-font-bold">Abonos y pagos de entrega</h5>
+          @for (a of p.pagos; track a.id) {
+            <div class="pago"><span>{{a.clase==='entrega'?'Pago de entrega':'Abono'}} · {{(a.fecha | date:'mediumDate':'+0000') || 'Sin fecha'}} · {{a.metodo || 'Sin método'}}</span><strong>{{a.monto | currency:'COP':'$':'1.0-2'}}</strong></div>
+          } @empty { <p class="u-text-sm u-text-muted">No hay pagos registrados.</p> }
+          @if (auth.canManage('pedidos') && p.estado !== 'Entregado' && p.estado !== 'Archivado' && p.estado !== 'Dado de baja') {
+            <app-baja-trabajo tipo="pedido" [referencia]="p.id" (aplicado)="cargar()" />
+          }
+          @if (auth.canManage('pedidos') && puedeMover(p)) {
+            <details class="movimiento-panel" [id]="'movimiento-pedido-'+p.id" [open]="enfocado()===p.id || (!!id && pedidos().length===1)">
+              <summary class="movimiento-cabecera">
+                <span class="movimiento-icono"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M7 3h10l2 2v16H5V5zM9 9h6m-6 4h6m-6 4h4"/></svg></span>
+                <span>Registrar movimiento</span>
+                <svg class="movimiento-flecha" aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>
+              </summary>
+              @let valores = borradorMovimiento(p);
+              <form class="u-stack-4 movimiento" #mov (submit)="$event.preventDefault(); movimiento(mov,p)">
+                <div class="field">
+                  <span class="movimiento-label" [id]="'accion-'+p.id">Acción</span>
+                  <div class="movimiento-opciones" role="group" [attr.aria-labelledby]="'accion-'+p.id">
+                    @for(opcion of opcionesMovimiento(p);track opcion.value){
+                      <button class="method-chip" type="button" [class.is-active--transferencia]="valores.accion===opcion.value"
+                        [attr.aria-pressed]="valores.accion===opcion.value" [disabled]="guardando()"
+                        (click)="elegirAccion(p,opcion.value)">{{opcion.label}}</button>
+                    }
+                  </div>
+                </div>
+                <div class="movimiento-rejilla">
+                  @if(valores.accion!=='listo' && (saldo(p)??0)>0){
+                    <div class="field">
+                      <label [attr.for]="'monto-'+p.id">{{valores.accion==='abono' ? 'Monto del abono (COP)' : 'Pago al entregar (opcional)'}}</label>
+                      <div class="movimiento-monto"><span aria-hidden="true">$</span><input class="input" [id]="'monto-'+p.id" name="monto" type="number" inputmode="decimal"
+                        [min]="valores.accion==='abono' ? 0.01 : 0" [max]="saldo(p) ?? 0" step="0.01" placeholder="0" [required]="valores.accion==='abono'"
+                        [value]="valores.monto" #monto (input)="cambiarMovimiento(p,{monto:monto.value})" [disabled]="guardando()"></div>
+                      @if(p.saldo!==null){<span class="u-text-sm u-text-muted">Saldo: {{saldo(p) | currency:'COP':'$':'1.0-2'}}</span>}
+                    </div>
+                    <div class="field">
+                      <span class="movimiento-label" [id]="'metodo-'+p.id">Método de pago</span>
+                      <div class="movimiento-opciones movimiento-metodos" role="group" [attr.aria-labelledby]="'metodo-'+p.id">
+                        @for(metodo of tipos();track metodo.id){
+                          <button type="button" [class]="'method-chip' + (valores.metodo===metodo.id ? ' is-active--'+estiloMetodo(metodo.nombre) : '')"
+                            [attr.aria-pressed]="valores.metodo===metodo.id" [disabled]="guardando()"
+                            (click)="cambiarMovimiento(p,{metodo:metodo.id})">{{metodo.nombre}}</button>
+                        }
+                      </div>
+                    </div>
+                  }
+                </div>
+                @if(valores.accion==='listo'){<p class="u-text-sm u-text-muted">El pedido queda listo para entregar. No se registra ningún cobro.</p>}
+                <div class="acciones"><button class="btn btn--primary" type="submit" [disabled]="guardando() || !valores.accion">{{guardando()?'Guardando…':tituloMovimiento(valores.accion)}}</button></div>
+              </form>
+            </details>
+          }
+</ng-template>

@@ -33,7 +33,7 @@ export class Roles implements OnInit {
   readonly selected = signal<Role | null>(null);
   readonly name = signal('');
   readonly permissions = signal<string[]>([]);
-  readonly fixedName = computed(() => this.selected()?.nombre_rol === 'Empleado');
+  readonly fixedName = computed(() => ['Empleado', 'Administrador'].includes(this.selected()?.nombre_rol ?? ''));
   ngOnInit(): void { void this.load(); }
   async load(): Promise<void> {
     this.loading.set(true);

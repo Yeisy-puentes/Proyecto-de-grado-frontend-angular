@@ -47,10 +47,10 @@ export class Users implements OnInit {
     const q = this.query().trim().toLocaleLowerCase();
     return this.accounts().filter(x => !q || [x.nombre_completo,x.correo,x.nombre_rol].some(s => s.toLocaleLowerCase().includes(q)));
   });
-  private readonly activeAdmins = computed(() => this.accounts().filter(x => x.activo && x.nombre_rol === 'Administrador').length);
+  private readonly activeAdmins = computed(() => this.accounts().filter(x => x.activo && x.nombre_rol === 'Superadministrador').length);
   readonly protectAdmin = computed(() => {
     const x = this.selected();
-    return !!x && (x.id_usuario === this.auth.user()?.sub || (!!x.activo && x.nombre_rol === 'Administrador' && this.activeAdmins() <= 1));
+    return !!x && (x.id_usuario === this.auth.user()?.sub || (!!x.activo && x.nombre_rol === 'Superadministrador' && this.activeAdmins() <= 1));
   });
 
   ngOnInit(): void { void this.load(); }
@@ -137,7 +137,7 @@ export class Users implements OnInit {
 
   private message(e: unknown, fallback: string): string {
     if (!(e instanceof HttpErrorResponse)) return fallback;
-    if(e.status===403) return 'Solo los administradores pueden gestionar usuarios.';
+    if(e.status===403) return 'Solo los superadministradores pueden gestionar usuarios.';
     if(e.status===409) return 'Ya existe una cuenta con estos datos.';
     if(e.status===0) return 'No hay conexión con el servidor. Intenta de nuevo.';
     if(e.status===400 && e.error && typeof e.error.error==='string') return e.error.error;

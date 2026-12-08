@@ -22,18 +22,7 @@
           </div>
         </div>
 
-        <div class="u-col-span-2 form-row form-row--2">
-          <div class="field">
-            <label for="new-repair-received-date">Fecha de Recepción</label>
-            <input type="date" id="new-repair-received-date" name="receivedDate" class="input" required [(ngModel)]="form.receivedDate" #receivedDateCtrl="ngModel" />
-            <app-field-error [control]="receivedDateCtrl" [form]="f" />
-          </div>
-          <div class="field">
-            <label for="new-repair-received-time">Hora de Recepción</label>
-            <input type="time" id="new-repair-received-time" name="receivedTime" class="input" required [(ngModel)]="form.receivedTime" #receivedTimeCtrl="ngModel" />
-            <app-field-error [control]="receivedTimeCtrl" [form]="f" />
-          </div>
-        </div>
+        <p class="u-col-span-2 u-text-sm u-text-muted">La recepción se registra automáticamente al guardar.</p>
 
         <div class="field u-col-span-2">
           <label for="new-repair-description">Descripción del Arreglo</label>
@@ -61,12 +50,14 @@
 
         <div class="u-col-span-2 form-row form-row--2">
           <div class="field">
-            <label for="new-repair-delivery-date">Fecha de Entrega Estimada</label>
-            <input type="date" id="new-repair-delivery-date" name="deliveryDate" class="input" [min]="form.receivedDate" [(ngModel)]="form.deliveryDate" />
+            <label for="new-repair-delivery-date">Fecha de Entrega Estimada <span aria-hidden="true">*</span></label>
+            <input type="date" appFestivos id="new-repair-delivery-date" name="deliveryDate" class="input" required [(ngModel)]="form.deliveryDate" #deliveryDateCtrl="ngModel" />
+            <app-field-error [control]="deliveryDateCtrl" [form]="f" />
           </div>
           <div class="field">
-            <label for="new-repair-delivery-time">Hora de Entrega</label>
-            <input type="time" id="new-repair-delivery-time" name="deliveryTime" class="input" [disabled]="!form.deliveryDate" [(ngModel)]="form.deliveryTime" />
+            <label for="new-repair-delivery-time">Hora de Entrega <span aria-hidden="true">*</span></label>
+            <input type="time" id="new-repair-delivery-time" name="deliveryTime" class="input" [disabled]="!form.deliveryDate" required [(ngModel)]="form.deliveryTime" #deliveryTimeCtrl="ngModel" />
+            <app-field-error [control]="deliveryTimeCtrl" [form]="f" />
           </div>
         </div>
 

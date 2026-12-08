@@ -383,3 +383,32 @@
   .reminder-card__title { font-size: var(--font-size-lg); }
   .reminder-card__desc { font-size: var(--font-size-base); }
 }
+
+.status-dot--entregado{background:#6366f1}.status-dot--archivado{background:var(--color-slate-400)}
+
+.agenda-cliente { color: var(--color-brand-blue-dark); text-underline-offset: .14em; text-decoration: underline; }
+.agenda-cliente:focus-visible { outline: 2px solid var(--color-brand-blue); outline-offset: 2px; }
+
+.agenda-card-enlazada{position:relative;isolation:isolate}
+.agenda-card-link::after{content:'';position:absolute;inset:0;z-index:1;border-radius:var(--radius-xl);cursor:pointer}
+.agenda-card-link:focus-visible::after{outline:2px solid var(--color-brand-blue);outline-offset:2px}
+.agenda-card-accion,.agenda-card-enlazada .repair-card__actions button{position:relative;z-index:2}
+
+/* La categoría no reemplaza el color del estado. */
+.agenda-tipos{display:flex;flex-wrap:wrap;align-items:center;gap:.4rem .6rem;padding:.7rem 1rem;border-block:1px solid var(--color-slate-100);}
+.agenda-tipos .day-filter-chip{min-height:36px;}
+.agenda-tipo{display:inline-flex;align-items:center;flex:none;border-radius:.35rem;padding:.13rem .4rem;font-weight:650;font-size:.74rem;line-height:1.25;color:#1e40af;background:#dbeafe;}
+.agenda-tipo--confeccion{color:#5b21b6;background:#ede9fe;}
+.agenda-tipo--producto{color:#374151;background:#f1f5f9;}
+.agenda-tipos__mes{display:flex;flex-wrap:wrap;gap:.15rem;margin:.1rem 0;}
+.agenda-tipos__mes .agenda-tipo{padding:.1rem .25rem;font-variant-numeric:tabular-nums;}
+.entrega-confeccion .repair-card__summary{background:linear-gradient(90deg,#f5f3ff 0%,transparent 43%);}
+@media(max-width:600px){
+ .agenda-tipos{padding:.5rem .65rem;}
+ .agenda-tipos .day-filter-chip{min-height:42px;}
+ .agenda-tipos__mes .agenda-tipo{font-size:.66rem;}
+}
+
+.calendar-day.dia-festivo{background:#fff3f4}
+.agenda-festivo-punto{display:inline-block;vertical-align:middle;width:.36rem;height:.36rem;border-radius:50%;margin-inline-start:.2rem;background:#ad2831}
+.agenda-festivo-texto{color:#92232b;background:#fff3f4;width:fit-content;border-radius:.75rem;padding:.25rem .65rem;font-size:var(--font-size-sm)}

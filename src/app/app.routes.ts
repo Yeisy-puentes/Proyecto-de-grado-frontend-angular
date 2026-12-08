@@ -21,6 +21,7 @@ export const routes: Routes = [
       { path: 'inicio', loadComponent: () => import('./pages/roles/no-access').then(m => m.NoAccess) },
       { path: 'sin-acceso', title: 'Sin acceso · Interfajas', loadComponent: () => import('./pages/roles/no-access').then(m => m.NoAccess) },
       { path: 'roles', title: 'Roles y permisos · Interfajas', canActivate: [adminGuard], loadComponent: () => import('./pages/roles/roles').then(m => m.Roles) },
+      { path: 'series-documentos', title: 'Facturas y remisiones · Interfajas', data: { screen: 'series-documentos' }, loadComponent: () => import('./pages/series-documentos/series-documentos').then(m => m.SeriesDocumentos) },
       { path: 'usuarios', title: 'Usuarios · Interfajas', canActivate: [adminGuard], loadComponent: () => import('./pages/users/users').then(m => m.Users) },
       {
         path: 'dashboard',
@@ -35,6 +36,12 @@ export const routes: Routes = [
         loadComponent: () => import('./pages/repairs/repairs').then((m) => m.Repairs),
       },
       {
+        path: 'pedidos',
+        data: { screen: 'pedidos' },
+        title: 'Gestión de pedidos · Interfajas',
+        loadComponent: () => import('./pages/pedidos/pedidos').then(m => m.Pedidos),
+      },
+      {
         path: 'agenda',
         data: { screen: 'agenda' },
         title: 'Agenda · Interfajas',
@@ -45,6 +52,24 @@ export const routes: Routes = [
         data: { screen: 'clientes' },
         title: 'Clientes · Interfajas',
         loadComponent: () => import('./pages/clients/clients').then((m) => m.Clients),
+      },
+      {
+        path: 'productos',
+        data: { screen: 'productos' },
+        title: 'Productos · Interfajas',
+        loadComponent: () => import('./pages/catalogo/catalogo').then(m => m.Catalogo),
+      },
+      {
+        path: 'clientes/:id/pedidos',
+        data: { screen: 'pedidos' },
+        title: 'Pedidos de productos · Interfajas',
+        loadComponent: () => import('./pages/pedidos/pedidos').then(m => m.Pedidos),
+      },
+      {
+        path: 'clientes/:id/medidas',
+        data: { screen: 'clientes' },
+        title: 'Medidas · Interfajas',
+        loadComponent: () => import('./pages/medidas/medidas').then(m => m.Medidas),
       },
       {
         path: 'clientes/:id',

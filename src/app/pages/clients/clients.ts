@@ -1,3 +1,4 @@
+import { inicialesCliente } from '../../core/utils/iniciales-cliente';
 import { AuthService } from '../../core/auth/auth.service';
 import { Component, ElementRef, OnInit, computed, inject, signal, viewChild } from '@angular/core';
 import { RouterLink } from '@angular/router';
@@ -19,6 +20,7 @@ import { Pagination, paginate } from '../../shared/components/pagination/paginat
   styleUrl: './clients.css',
 })
 export class Clients implements OnInit {
+  protected readonly inicialesCliente = inicialesCliente;
   protected readonly access = inject(AuthService);
   private readonly clientService = inject(ClientService);
   private readonly toast = inject(ToastService);
@@ -42,7 +44,8 @@ export class Clients implements OnInit {
     const term = normalize(this.search().trim());
     return this.clientService
       .clients()
-      .filter((c) => !term || [c.name, c.email, c.cedula, c.phone].some((value) => normalize(value).includes(term)));
+      .filter((c) => !term || [c.name, c.email, c.cedula, c.phone].some((value) => normalize(value).includes(term)))
+      .sort((a, b) => (b.modifiedAt ?? 0) - (a.modifiedAt ?? 0) || b.id - a.id);
   });
 
   /** Vuelve a la página 1 cada vez que cambia la búsqueda. */
@@ -72,6 +75,7 @@ export class Clients implements OnInit {
     try {
       const client = await this.clientService.create(data);
       this.newClientModalOpen.set(false);
+      this.page.set(1);
       this.toast.success(`Cliente ${client.name} creado.`);
     } catch (err) {
       this.toast.error(apiErrorMessage(err, 'No se pudo crear el cliente'));
@@ -84,6 +88,7 @@ export class Clients implements OnInit {
     try {
       await this.clientService.update(client.id, data);
       this.editingClient.set(null);
+      this.page.set(1);
       this.toast.success('Cliente actualizado.');
     } catch (err) {
       this.toast.error(apiErrorMessage(err, 'No se pudo actualizar el cliente'));

@@ -7,6 +7,7 @@ import {
   ApiReporteClientes,
   ApiReporteIngresos,
   ApiReporteResumen,
+  ApiReporteProductos,
   ReportGrouping,
   ReportType,
 } from '../models/api.model';
@@ -38,6 +39,10 @@ export class ReportService {
 
   getClientes(range: DateRange): Promise<ApiReporteClientes> {
     return firstValueFrom(this.http.get<ApiReporteClientes>(`${this.url}/clientes`, { params: this.params(range) }));
+  }
+
+  getProductos(range: DateRange): Promise<ApiReporteProductos> {
+    return firstValueFrom(this.http.get<ApiReporteProductos>(`${this.url}/productos`, { params: this.params(range) }));
   }
 
   /** Descarga el reporte generado por el backend (el token va en el header, por eso no se usa un <a href>). */

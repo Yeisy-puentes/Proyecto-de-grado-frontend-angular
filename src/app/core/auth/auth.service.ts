@@ -1,3 +1,4 @@
+import { inicialesCliente } from '../utils/iniciales-cliente';
 import { HttpClient } from '@angular/common/http';
 import { Injectable, PLATFORM_ID, computed, inject, signal } from '@angular/core';
 import { isPlatformBrowser } from '@angular/common';
@@ -20,7 +21,7 @@ export class AuthService {
 
   readonly token = this.tokenState.asReadonly();
   readonly user = this.userState.asReadonly();
-  readonly userInitial = computed(() => this.userState()?.nombre_completo.charAt(0).toUpperCase() ?? '?');
+  readonly userInitial = computed(() => inicialesCliente(this.userState()?.nombre_completo ?? ''));
 
   async login(correo: string, contrasena: string): Promise<void> {
     const res = await firstValueFrom(
@@ -42,11 +43,11 @@ export class AuthService {
 
   private level(screen: string, action: string): boolean {
     const u = this.userState();
-    return !!u && (u.nombre_rol === 'Administrador' || !!u.permisos?.includes(screen + ':' + action));
+    return !!u && (u.nombre_rol === 'Superadministrador' || !!u.permisos?.includes(screen + ':' + action));
   }
 
   home(): string {
-    return ['/dashboard', '/arreglos', '/agenda', '/clientes', '/informes'].find(path => this.canView(path.slice(1))) ?? '/sin-acceso';
+    return ['/dashboard', '/arreglos', '/agenda', '/clientes', '/informes', '/pedidos', '/productos', '/series-documentos'].find(path => this.canView(path.slice(1))) ?? '/sin-acceso';
   }
 
   async refreshAccess(): Promise<boolean> {

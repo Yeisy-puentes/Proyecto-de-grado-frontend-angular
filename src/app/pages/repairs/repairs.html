@@ -120,7 +120,7 @@
                 }
               </td>
               <td class="cell-status">
-                @if (access.canManage('arreglos')) { <button
+                @if (!repair.estadoVisible && repair.status !== 'dado_de_baja' && repair.status !== 'pendiente' && access.canManage('arreglos')) { <button
                   type="button"
                   class="status-trigger"
                   [class.is-open]="statusMenu()?.repair?.id === repair.id"
@@ -129,13 +129,13 @@
                   aria-haspopup="menu"
                   (click)="toggleStatusMenu(repair, $event)"
                 >
-                  <app-status-badge [status]="repair.status" />
+                  @if (repair.estadoVisible) { <span class="badge">{{repair.estadoVisible}}</span> } @else { <app-status-badge [status]="repair.status" /> }
                   @if (changingStatusId() === repair.id) {
                     <span class="status-trigger__spinner" aria-label="Guardando"></span>
                   } @else {
                     <svg class="status-trigger__chevron" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>
                   }
-                </button> } @else { <app-status-badge [status]="repair.status" /> }
+                </button> } @else { @if (repair.estadoVisible) { <span class="badge">{{repair.estadoVisible}}</span> } @else { <app-status-badge [status]="repair.status" /> } }
               </td>
               <td class="cell-pay">
                 <div class="u-flex u-flex-col">
@@ -153,20 +153,20 @@
                     <span class="debt-chip" title="Se entregó sin completar el pago">Debe {{ repair.balance | cop }}</span>
                   } @else if (repair.balance > 0) {
                     <span class="u-text-xs balance-text">Saldo {{ repair.balance | cop }}</span>
-                  }
+                  } @else if (!repair.saldoConocido) { <span class="u-text-xs balance-text">Saldo por conciliar</span> }
                 </div>
               </td>
               <td class="cell-actions text-right">
                 <div class="row-actions">
                   @if (repair.balance > 0) {
-                    @if (access.canManage('arreglos')) { <button class="btn btn--icon btn--ghost btn-pay" [class.is-debt]="hasDebt(repair)" title="Registrar pago" type="button" (click)="openPayment(repair)">
+                    @if (!repair.estadoVisible && repair.status !== 'dado_de_baja' && access.canManage('arreglos')) { <button class="btn btn--icon btn--ghost btn-pay" [class.is-debt]="hasDebt(repair)" title="Registrar pago" type="button" (click)="openPayment(repair)">
                       <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="1" x2="12" y2="23"/><path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg>
                     </button> }
                   }
-                  @if (access.canManage('arreglos')) { <button class="btn btn--icon btn--ghost" title="Editar" type="button" (click)="openEditRepair(repair)">
+                  @if (repair.status !== 'dado_de_baja' && access.canManage('arreglos')) { <button class="btn btn--icon btn--ghost" title="Editar" type="button" (click)="openEditRepair(repair)">
                     <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 3a2.83 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5z"/></svg>
                   </button> }
-                  @if (access.canManage('arreglos')) { <button class="btn btn--icon btn--ghost" title="Eliminar" type="button" (click)="deleteRepair(repair)">
+                  @if (repair.status !== 'dado_de_baja' && access.canManage('arreglos')) { <button class="btn btn--icon btn--ghost" title="Eliminar" type="button" (click)="deleteRepair(repair)">
                     <svg width="18" height="18" class="icon-danger" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/><line x1="10" y1="11" x2="10" y2="17"/><line x1="14" y1="11" x2="14" y2="17"/></svg>
                   </button> }
                 </div>
@@ -200,7 +200,7 @@
       <div>
         <p class="drawer__code">{{ repair.code }}</p>
         <div class="u-flex u-items-center u-gap-2 u-mt-1">
-          <app-status-badge [status]="repair.status" />
+          @if (repair.estadoVisible) { <span class="badge">{{repair.estadoVisible}}</span> } @else { <app-status-badge [status]="repair.status" /> }
           @if (deliveryAlert(repair); as alert) {
             <span [class]="'alert-chip alert-chip--' + alert.kind + ' u-mt-0'">{{ alert.label }}</span>
           }
@@ -216,7 +216,7 @@
       <section class="drawer-section">
         <h4 class="drawer-section__title">Cliente</h4>
         <a class="client-card" [routerLink]="['/clientes', repair.clientId]" title="Ver detalle del cliente">
-          <span class="client-card__avatar">{{ repair.clientName.charAt(0).toUpperCase() }}</span>
+          <span class="client-card__avatar" aria-hidden="true">{{ inicialesCliente(repair.clientName) }}</span>
           <span class="u-flex-1">
             <span class="client-card__name">{{ repair.clientName }}</span>
             <span class="client-card__meta">
@@ -243,7 +243,7 @@
         <div class="drawer-dates">
           <div>
             <span>Recibido</span>
-            <strong>{{ fromDateKey(repair.receivedDate) | date: 'EEE d MMM, y' }}</strong>
+            <strong>{{ repair.receivedDate ? (fromDateKey(repair.receivedDate) | date: 'EEE d MMM, y') : 'Sin fecha' }}</strong>
             @if (repair.receivedTime) { <small>{{ repair.receivedTime | time12 }}</small> }
           </div>
           <div>
@@ -266,7 +266,7 @@
           <div><span>Pagado</span><strong>{{ repair.paid | cop }}</strong></div>
           <div [class.is-balance]="repair.balance > 0" [class.is-paid]="repair.balance <= 0">
             <span>{{ repair.balance > 0 ? (hasDebt(repair) ? 'Debe' : 'Saldo') : 'Estado' }}</span>
-            <strong>{{ repair.balance > 0 ? (repair.balance | cop) : 'Pagado' }}</strong>
+            <strong>{{ !repair.saldoConocido ? 'Por conciliar' : (repair.balance > 0 ? (repair.balance | cop) : 'Pagado') }}</strong>
           </div>
         </div>
         <div class="progress-bar u-mt-3">
@@ -276,10 +276,10 @@
         <ul class="payment-history">
           @for (payment of detailPayments(); track payment.id) {
             <li>
-              <span class="payment-history__date">{{ fromDateKey(payment.date) | date: 'd MMM y' }}</span>
+              <span class="payment-history__date">{{ payment.date ? (fromDateKey(payment.date) | date: 'd MMM y') : 'Sin fecha registrada' }}</span>
               <span [class]="'badge badge--sm badge--pago-' + payment.method">{{ payment.methodLabel }}</span>
               <strong>{{ payment.amount | cop }}</strong>
-              @if (access.canManage('arreglos')) { <button type="button" class="btn btn--icon btn--ghost payment-history__edit" title="Editar o eliminar pago" aria-label="Editar o eliminar pago" (click)="editingPayment.set(payment)">
+              @if (repair.status !== 'dado_de_baja' && access.canManage('arreglos')) { <button type="button" class="btn btn--icon btn--ghost payment-history__edit" title="Editar o eliminar pago" aria-label="Editar o eliminar pago" (click)="editingPayment.set(payment)">
                 <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 3a2.83 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5z"/></svg>
               </button> }
             </li>
@@ -291,13 +291,17 @@
     </div>
 
     <footer class="drawer__footer">
+      @if (access.canManage('arreglos') && !repair.estadoVisible && repair.status !== 'entregado' && repair.status !== 'dado_de_baja') {
+        <app-baja-trabajo tipo="arreglo" [referencia]="repair.id" (aplicado)="aplicarBaja(repair.id)" />
+      }
+
       @if (repair.balance > 0) {
-        @if (access.canManage('arreglos')) { <button type="button" class="btn btn--primary u-flex-1" (click)="openPayment(repair)">
+        @if (!repair.estadoVisible && repair.status !== 'dado_de_baja' && repair.status !== 'pendiente' && access.canManage('arreglos')) { <button type="button" class="btn btn--primary u-flex-1" (click)="openPayment(repair)">
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="1" x2="12" y2="23"/><path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg>
           Registrar pago
         </button> }
       }
-      @if (access.canManage('arreglos')) { <button type="button" class="btn btn--outline btn--outline-thin u-flex-1" (click)="openEditRepair(repair)">
+      @if (repair.status !== 'dado_de_baja' && access.canManage('arreglos')) { <button type="button" class="btn btn--outline btn--outline-thin u-flex-1" (click)="openEditRepair(repair)">
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 3a2.83 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5z"/></svg>
         Editar
       </button> }
@@ -385,6 +389,9 @@
         </div>
 
         <div class="field">
+          @if (repair.status !== 'entregado') {
+            <p class="u-text-sm u-text-muted">Al pagar todo el saldo, el arreglo quedará entregado.</p>
+          }
           <label>Método de pago</label>
           <app-payment-method-selector [(value)]="paymentMethod" />
         </div>
@@ -466,9 +473,8 @@
             </div>
           </div>
 
-          <!-- Al crear, el arreglo siempre empieza "Pendiente"; el estado solo se elige al editar. -->
-          <div class="u-col-span-2 form-row" [class.form-row--3]="editing()" [class.form-row--2]="!editing()">
-            @if (editing()) {
+          @if (editing(); as original) {
+            <div class="u-col-span-2 form-row form-row--2">
               <div class="field">
                 <label for="repair-status">Estado</label>
                 <select id="repair-status" name="status" class="select" [(ngModel)]="form.status">
@@ -478,18 +484,17 @@
                   <option value="entregado">Entregado</option>
                 </select>
               </div>
-            }
-            <div class="field">
-              <label for="repair-received-date">Fecha de Recepción</label>
-              <input type="date" id="repair-received-date" name="receivedDate" class="input" required [(ngModel)]="form.receivedDate" #receivedDateCtrl="ngModel" />
-              <app-field-error [control]="receivedDateCtrl" [form]="f" />
+              <div class="field">
+                <span class="u-text-sm u-font-medium">Recepción registrada</span>
+                <p class="u-text-sm u-text-muted">
+                  {{ original.receivedDate ? (fromDateKey(original.receivedDate) | date: 'd MMM y') : 'Sin fecha registrada' }}
+                  @if (original.receivedTime) { · {{ original.receivedTime | time12 }} }
+                </p>
+              </div>
             </div>
-            <div class="field">
-              <label for="repair-received-time">Hora de Recepción</label>
-              <input type="time" id="repair-received-time" name="receivedTime" class="input" required [(ngModel)]="form.receivedTime" #receivedTimeCtrl="ngModel" />
-              <app-field-error [control]="receivedTimeCtrl" [form]="f" />
-            </div>
-          </div>
+          } @else {
+            <p class="u-col-span-2 u-text-sm u-text-muted">La recepción se registra automáticamente al guardar.</p>
+          }
 
           <div class="field u-col-span-2">
             <label for="repair-description">Descripción del Arreglo</label>
@@ -525,12 +530,14 @@
 
           <div class="u-col-span-2 form-row form-row--2">
             <div class="field">
-              <label for="repair-delivery-date">Fecha de Entrega Estimada</label>
-              <input type="date" id="repair-delivery-date" name="deliveryDate" class="input" [min]="form.receivedDate" [(ngModel)]="form.deliveryDate" />
+              <label for="repair-delivery-date">Fecha de Entrega Estimada @if (!editing()) { <span aria-hidden="true">*</span> }</label>
+              <input type="date" appFestivos id="repair-delivery-date" name="deliveryDate" class="input" [min]="editing()?.receivedDate || null" [required]="!editing()" [(ngModel)]="form.deliveryDate" #deliveryDateCtrl="ngModel" />
+            <app-field-error [control]="deliveryDateCtrl" [form]="f" />
             </div>
             <div class="field">
-              <label for="repair-delivery-time">Hora de Entrega</label>
-              <input type="time" id="repair-delivery-time" name="deliveryTime" class="input" [disabled]="!form.deliveryDate" [(ngModel)]="form.deliveryTime" />
+              <label for="repair-delivery-time">Hora de Entrega @if (!editing()) { <span aria-hidden="true">*</span> }</label>
+              <input type="time" id="repair-delivery-time" name="deliveryTime" class="input" [disabled]="!form.deliveryDate" [required]="!editing()" [(ngModel)]="form.deliveryTime" #deliveryTimeCtrl="ngModel" />
+            <app-field-error [control]="deliveryTimeCtrl" [form]="f" />
             </div>
           </div>
 

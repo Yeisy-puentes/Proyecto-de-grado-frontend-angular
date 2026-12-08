@@ -1,0 +1,54 @@
+<main class="u-container u-stack-6">
+ <header class="section-header section-header--flush">
+  <div><h2>Productos</h2><p>Catálogo, precios e inventario por talla o presentación.</p></div>
+  @if(auth.canManage('productos')){<button type="button" class="btn btn--primary" (click)="editando.set(false)"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 5v14M5 12h14"/></svg> Nuevo producto</button>}
+ </header>
+ @if(error()){<p class="card card-pad-sm warn" role="alert">{{error()}}</p>}
+ @if(estado()){<p class="card card-pad-sm ok" role="status">{{estado()}}</p>}
+ @if(auth.canManage('productos') && editando()!==null){
+  @let p=editando() || null;
+  <form class="card card-pad stack" #form (submit)="$event.preventDefault(); guardar(form)">
+   <h3 class="u-text-lg u-font-bold">{{p?'Editar producto':'Nuevo producto'}}</h3>
+   <div class="grid">
+    <div class="field"><label for="producto-ref">Referencia</label><input class="input" id="producto-ref" name="referencia" [value]="p?.referencia || ''" required maxlength="128"></div>
+    <div class="field"><label for="producto-nombre">Nombre</label><input class="input" id="producto-nombre" name="nombre" [value]="p?.nombre || ''" required maxlength="255"></div>
+    <div class="field"><label for="producto-precio">Precio de venta (COP)</label><input class="input" id="producto-precio" name="precio" type="number" min="0" max="999999999999.99" step="0.01" [value]="p?.precio ?? ''" required></div>
+   </div>
+   <div class="field"><label for="producto-desc">Descripción</label><textarea class="textarea" id="producto-desc" name="descripcion" maxlength="1500" [value]="p?.descripcion || ''"></textarea></div>
+   <div class="actions"><button type="button" class="btn btn--outline" (click)="editando.set(null)">Cancelar</button><button type="submit" class="btn btn--primary" [disabled]="ocupado()">Guardar producto</button></div>
+  </form>
+ }
+ <section #listaCatalogo class="card card-pad stack" aria-label="Catálogo">
+  <div class="head">
+   <div class="field"><label for="filtro-producto">Buscar producto</label><div class="input-icon"><svg class="icon" aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="m16 16 4 4"/></svg><input class="input" id="filtro-producto" placeholder="Nombre o referencia" #filtroInput (input)="filtro.set(filtroInput.value); pagina.set(1)"></div></div>
+   <label><input type="checkbox" #inactivos (change)="verInactivos.set(inactivos.checked); pagina.set(1)"> Incluir retirados</label>
+  </div>
+  @for(p of visibles();track p.id){
+   <article class="item stack">
+    <div class="head"><div><h3 class="u-font-bold">{{p.nombre}}</h3><p class="u-text-sm u-text-muted">{{p.referencia}} @if(!p.activo){ · Retirado}</p></div><span class="money">{{(p.precio | currency:'COP':'$':'1.0-2') || 'Sin precio'}}</span></div>
+    <div class="stock">@for(s of p.stock;track s.talla){<span>{{s.talla}} · {{s.cantidad}} un.</span>}@empty{<span>Sin existencias registradas</span>}</div>
+    <div class="actions">
+     <button type="button" class="btn btn--navy btn--sm" (click)="inventario(p)">Inventario</button>
+     @if(auth.canManage('productos')){<button type="button" class="btn btn--cyan btn--sm" (click)="editando.set(p)">Editar</button>
+     <button type="button" class="btn btn--ghost btn--sm" (click)="cambiar(p)" [disabled]="ocupado()">{{p.activo?'Retirar del catálogo':'Reactivar'}}</button>}
+    </div>
+    @if(seleccionado()===p.id){
+     <div class="inline-form">
+      <div class="head"><h4 class="u-font-bold">Inventario de {{p.nombre}}</h4><button type="button" class="btn btn--ghost btn--sm" (click)="seleccionado.set(null)">Cerrar</button></div>
+      @if(auth.canManage('productos') && p.activo){
+       <form class="grid" #inv (submit)="$event.preventDefault(); ajustar(inv,p)">
+        <div class="field"><label for="inv-talla">Talla o presentación</label><input class="input" id="inv-talla" name="talla" maxlength="40" placeholder="Ej. M o Única" required></div>
+        <div class="field"><label for="inv-cant">Total en existencia</label><input class="input" id="inv-cant" name="cantidad" type="number" min="0" max="999999" step="1" required></div>
+        <div class="field"><label for="inv-motivo">Motivo del ajuste</label><input class="input" id="inv-motivo" name="motivo" maxlength="180" required placeholder="Ej. Conteo físico"></div>
+        <button type="submit" class="btn btn--primary" [disabled]="ocupado()">Guardar existencias</button>
+       </form>
+      }
+      <p class="u-text-sm u-font-semibold">Últimos movimientos</p>
+      @for(m of movimientos();track $index){<div class="line u-text-sm"><span>{{m.talla}} · {{m.motivo}} · {{m.fecha}}</span><strong>{{m.delta>0?'+':''}}{{m.delta}}</strong></div>}@empty{<p class="u-text-sm u-text-muted">No hay movimientos.</p>}
+     </div>
+    }
+   </article>
+  }@empty {<p class="empty">{{cargando()?'Cargando productos…':'No se encontraron productos.'}}</p>}
+  <app-pagination [total]="filtrados().length" [(page)]="pagina" [scrollAnchor]="listaCatalogo" />
+ </section>
+</main>

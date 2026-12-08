@@ -10,7 +10,7 @@ import { Roles } from './roles';
 
 describe('Roles y permisos', () => {
   const endpoint = environment.apiUrl + '/roles';
-  const admin = { id_rol: 1, nombre_rol: 'Administrador', protegido: true, permisos: ['clientes:ver'] };
+  const admin = { id_rol: 1, nombre_rol: 'Superadministrador', protegido: true, permisos: ['clientes:ver'] };
   let mock: HttpTestingController;
   let canView = false;
   let authenticated = true;

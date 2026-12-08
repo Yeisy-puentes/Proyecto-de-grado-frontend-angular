@@ -1,0 +1,24 @@
+:host{display:block;position:relative;min-width:0}
+.select{width:100%;min-width:0}
+.select-trigger{display:flex;justify-content:space-between;align-items:center;gap:.625rem;min-height:44px;cursor:pointer;text-align:left;background-image:none}
+.select-trigger > span:first-child{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.select-arrow{display:grid;place-items:center;flex:none;width:1.65rem;height:1.65rem;border-radius:.5rem;background:var(--color-slate-100);color:var(--color-brand-blue)}
+.select-trigger:hover:not(:disabled),.select-trigger[aria-expanded="true"]{border-color:#9fb9e6}
+.select-trigger[aria-expanded="true"] .select-arrow{background:#e6efff}
+.select-trigger[aria-expanded="true"] svg{transform:rotate(180deg)}
+.select-trigger:disabled{opacity:.6;cursor:not-allowed}
+.select-trigger:focus-visible{outline:2px solid var(--color-brand-blue);outline-offset:2px}
+.select-trigger[aria-invalid="true"]{border-color:var(--color-red-600)}
+.placeholder,.sin-resultados{color:var(--color-slate-600)}
+.select-popup{position:absolute;inset-inline:0;top:calc(100% + .3rem);z-index:5;background:white;border:1px solid var(--color-slate-200);border-radius:var(--radius-lg);box-shadow:var(--shadow-md);overflow:hidden}
+.select-search{position:relative;padding:.5rem;background:var(--color-slate-50);border-bottom:1px solid var(--color-slate-100)}
+.select-search svg{position:absolute;top:50%;left:1.15rem;transform:translateY(-50%);color:var(--color-brand-blue);pointer-events:none}
+.select-search .input{width:100%;min-width:0;padding-inline-start:2.2rem;font-size:var(--font-size-sm)}
+.select-options{margin:0;padding:0;list-style:none;max-height:min(15rem,35dvh);overflow:auto;overscroll-behavior:contain}
+.select-options li{display:flex;align-items:center;justify-content:space-between;gap:.5rem;min-height:44px;padding:.55rem .75rem;font-size:var(--font-size-sm);cursor:pointer;overflow-wrap:anywhere}
+.select-options li:hover,.opcion-activa{background:#edf4ff}
+.select-options li+li{border-top:1px solid var(--color-slate-100)}
+.select-options li[aria-selected="true"]{font-weight:650;color:var(--color-brand-blue);box-shadow:inset 3px 0 var(--color-brand-blue)}
+.select-options li svg{flex:none}
+.sin-resultados{padding:.75rem;font-size:var(--font-size-sm)}
+.select-error{display:block;color:var(--color-red-600);font-size:var(--font-size-sm);margin-top:.25rem}

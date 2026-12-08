@@ -154,3 +154,20 @@
   .week-item__top { font-size: var(--font-size-xs); }
   .week-item__title { font-size: var(--font-size-sm); }
 }
+
+.week-item--enlazada{position:relative;isolation:isolate}
+.week-item__client-link{text-decoration:underline;text-underline-offset:.12em}
+.week-item__client-link::after{content:'';position:absolute;inset:0;z-index:1;border-radius:inherit;cursor:pointer}
+.week-item__client-link:focus-visible::after{outline:2px solid var(--color-brand-blue);outline-offset:2px}
+
+.week-item__tipo{display:block;font-weight:650;color:#1e40af;background:#dbeafe;border-radius:.25rem;font-size:.68rem;width:fit-content;padding:.1rem .3rem;}
+.week-item--confeccion{background:#faf5ff;border-inline-start:3px solid #8b5cf6;}
+.week-item--confeccion .week-item__tipo{color:#5b21b6;background:#ede9fe;}
+
+.week-festivo{display:inline-block;width:.36rem;height:.36rem;border-radius:50%;margin-inline-start:.2rem;background:#ad2831}
+.week-festivo-label{font-size:var(--font-size-xs);color:#92232b}
+
+.week-col__header.dia-no-laborable{background:#fff3f4}
+.week-col__header.dia-no-laborable:hover{background:#ffe2e5}
+.dia-no-laborable .week-col__number:not(.is-today){color:#92232b}
+.dia-no-laborable .week-col__number.is-today .week-festivo{background:#ffc2c7}

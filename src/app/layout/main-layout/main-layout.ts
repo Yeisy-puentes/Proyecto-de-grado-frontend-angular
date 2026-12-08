@@ -43,6 +43,6 @@ export class MainLayout implements OnInit {
   ngOnInit(): void {
     // Los arreglos alimentan las notificaciones "Arreglos de hoy" del topbar.
     if (!this.auth.canView('agenda')) return;
-    this.repairService.load().catch((err) => this.toast.error(apiErrorMessage(err, 'No se pudieron cargar los arreglos')));
+    this.repairService.cargarNotificaciones().catch((err) => this.toast.error(apiErrorMessage(err, 'No se pudieron cargar los arreglos')));
   }
 }

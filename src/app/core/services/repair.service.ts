@@ -24,13 +24,23 @@ export class RepairService {
   private readonly repairsState = signal<Repair[]>([]);
   readonly repairs = this.repairsState.asReadonly();
   readonly loading = signal(false);
+  private readonly notificacionesState = signal<Repair[]>([]);
+  readonly notificaciones = this.notificacionesState.asReadonly();
+  async cargarNotificaciones(): Promise<void> {
+    const token = this.auth.token();
+    const fecha = todayKey();
+    const r = await firstValueFrom(this.http.get<{arreglos:ApiArreglo[]}>(environment.apiUrl+'/agenda-entregas', {params:{desde:fecha,hasta:fecha}}));
+    if(this.auth.token() === token) this.notificacionesState.set(r.arreglos.map(mapRepair));
+  }
 
-  async load(): Promise<void> {
+  async load(filtros?: { cliente?: string } | 'tablero'): Promise<void> {
     const token = this.auth.token();
     this.repairsState.set([]);
     this.loading.set(true);
     try {
-      const rows = await firstValueFrom(this.http.get<ApiArreglo[]>(this.url));
+      const params:Record<string,string> = filtros === 'tablero' ? { vista:'tablero' } : {};
+      if(filtros && filtros !== 'tablero' && filtros.cliente)params['id_cliente']=filtros.cliente;
+      const rows = await firstValueFrom(this.http.get<ApiArreglo[]>(this.url,{params}));
       if (this.auth.token() === token) this.repairsState.set(rows.map(mapRepair));
     } finally {
       this.loading.set(false);
@@ -51,7 +61,6 @@ export class RepairService {
       body.abono_inicial = {
         monto: initialPayment.amount,
         id_tipo_pago: await this.catalog.methodId(initialPayment.method),
-        fecha_pago: todayKey(),
       };
     }
     const repair = mapRepair(await firstValueFrom(this.http.post<ApiArreglo>(this.url, body)));
@@ -87,6 +96,7 @@ export class RepairService {
   async delete(id: number): Promise<void> {
     await firstValueFrom(this.http.delete<void>(`${this.url}/${id}`));
     this.repairsState.update((list) => list.filter((r) => r.id !== id));
+    this.notificacionesState.update(list=>list.filter(r=>r.id!==id));
   }
 
   /** Reenvía el correo de "arreglo listo" al cliente. */
@@ -97,8 +107,6 @@ export class RepairService {
   private async toApi(data: RepairFormData): Promise<ApiArregloInput> {
     return {
       descripcion: data.description.trim() || null,
-      fecha_ingreso: data.receivedDate,
-      hora_ingreso: data.receivedTime || null,
       fecha_entrega: data.deliveryDate || null,
       hora_entrega: data.deliveryTime || null,
       valor: Number(data.cost) || 0,
@@ -107,7 +115,16 @@ export class RepairService {
     };
   }
 
+  reflejarBaja(id:number): void {
+    this.notificacionesState.update(list=>list.filter(r=>r.id!==id));
+    this.repairsState.update(list=>list.map(r=>r.id===id?{...r,status:'dado_de_baja',estadoVisible:null}:r));
+  }
+
   private upsert(repair: Repair): void {
+    this.notificacionesState.update(rows => {
+      const otros = rows.filter(r => r.id !== repair.id);
+      return repair.deliveryDate === todayKey() ? [...otros,repair] : otros;
+    });
     this.repairsState.update((list) =>
       list.some((r) => r.id === repair.id) ? list.map((r) => (r.id === repair.id ? repair : r)) : [repair, ...list],
     );

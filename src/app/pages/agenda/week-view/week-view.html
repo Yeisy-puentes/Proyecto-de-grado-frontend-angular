@@ -1,23 +1,42 @@
 <div class="week-view">
   @for (day of days(); track day.key) {
     <section class="week-col" [class.is-today]="day.isToday">
-      <button type="button" class="week-col__header" [title]="'Ver el día ' + day.day" (click)="dayClick.emit(day.key)">
+      <button type="button" class="week-col__header" [class.dia-no-laborable]="day.noLaborable" [title]="day.noLaborable?.descripcion ?? ('Ver el día '+day.day)" (click)="dayClick.emit(day.key)">
         <span class="week-col__weekday">{{ day.weekday }}</span>
-        <span class="week-col__number" [class.is-today]="day.isToday">{{ day.day }}</span>
+        <span class="week-col__number" [class.is-today]="day.isToday">{{ day.day }}@if(day.noLaborable){<span class="week-festivo" aria-hidden="true"></span>}</span>
+        @if(day.noLaborable){<span class="week-festivo-label">{{day.noLaborable.etiqueta}}</span>}
       </button>
       <div class="week-col__body">
         @for (event of day.events; track $index) {
-          @if (event.kind === 'repair') {
-            <button type="button" class="week-item week-item--repair" (click)="repairClick.emit({ key: day.key, repairId: event.repair.id })">
-              <span class="week-item__top">
-                <span [class]="'status-dot status-dot--sm status-dot--' + statusClass(event.repair.status)" [title]="statusLabels[event.repair.status]"></span>
-                @if (event.repair.deliveryTime) {
-                  <span class="week-item__time">{{ event.repair.deliveryTime | time12 }}</span>
+          @if (event.kind === 'repair' || event.kind === 'entrega') {
+            @let cliente = event.kind === 'repair' ? event.repair.clientName : event.item.cliente;
+            @let clienteId = event.kind === 'repair' ? event.repair.clientId : event.item.clienteId;
+            @let clase = event.kind === 'repair' ? 'arreglo' : event.item.tipo;
+            @let pedidoId = event.kind === 'entrega' ? event.item.pedidoId : null;
+            <div class="week-item week-item--repair" [class.week-item--confeccion]="clase==='confeccion'" [class.week-item--enlazada]="verClientes()">
+              <ng-template #referencia>
+                @if (event.kind === 'repair') {
+                  <span [class]="'status-dot status-dot--sm status-dot--' + statusClass(event.repair.status)" [title]="statusLabels[event.repair.status]"></span>
+                  @if (event.repair.deliveryTime) { <span class="week-item__time">{{event.repair.deliveryTime | time12}}</span> }
+                  <span class="week-item__ref">{{event.repair.code}}</span>
+                } @else {
+                  <span class="week-item__time">{{event.item.hora ? (event.item.hora | time12) : 'Sin hora'}}</span>
+                  <span class="week-item__ref">#{{event.item.id}}</span>
                 }
-                <span class="week-item__ref">{{ event.repair.code }}</span>
-              </span>
-              <span class="week-item__title">{{ event.repair.clientName }}</span>
-            </button>
+              </ng-template>
+              @if (verClientes()) {
+                <div class="week-item__top"><ng-container [ngTemplateOutlet]="referencia" /></div>
+              } @else if (event.kind === 'repair') {
+                <button type="button" class="week-item__top" (click)="repairClick.emit({ key: day.key, repairId: event.repair.id })"><ng-container [ngTemplateOutlet]="referencia" /></button>
+              } @else {
+                <button type="button" class="week-item__top" (click)="dayClick.emit(day.key)"><ng-container [ngTemplateOutlet]="referencia" /></button>
+              }
+              <span class="week-item__tipo">{{clase==='arreglo'?'Arreglo':clase==='confeccion'?'Confección':'Producto'}}</span>
+              @if (verClientes()) {
+                <a class="week-item__title week-item__client-link" [routerLink]="pedidoId && verPedidos() ? ['/clientes',clienteId,'pedidos'] : ['/clientes',clienteId]" [queryParams]="pedidoId && verPedidos() ? {pedido:pedidoId} : null">{{cliente}}</a>
+              } @else { <span class="week-item__title">{{cliente}}</span> }
+              @if (event.kind === 'entrega') { <span class="u-text-sm u-text-muted">{{event.item.estado || 'Sin estado'}}</span> }
+            </div>
           } @else {
             <button type="button" class="week-item week-item--reminder" [class]="'week-item--' + event.reminder.color" (click)="dayClick.emit(day.key)">
               <span class="week-item__top">

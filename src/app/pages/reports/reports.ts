@@ -1,4 +1,5 @@
-import { DatePipe, NgTemplateOutlet, formatDate } from '@angular/common';
+import { DateHolidaysDirective } from '../../shared/components/date-picker-dialog/date-holidays.directive';
+import { CurrencyPipe, DatePipe, NgTemplateOutlet, formatDate } from '@angular/common';
 import { Component, DestroyRef, OnInit, Signal, computed, inject, linkedSignal, signal, untracked } from '@angular/core';
 import { ActivatedRoute } from '@angular/router';
 import {
@@ -7,6 +8,7 @@ import {
   ApiReporteClientes,
   ApiReporteIngresos,
   ApiReporteResumen,
+  ApiReporteProductos,
   ReportGrouping,
   ReportType,
 } from '../../core/models/api.model';
@@ -187,7 +189,7 @@ function periodFullLabel(key: string, grouping: ReportGrouping): string {
 
 @Component({
   selector: 'app-reports',
-  imports: [DatePipe, NgTemplateOutlet, CopCurrencyPipe, LineChart, BarChart, HBarChart, DonutChart, Pagination, SearchBox, SelectDropdown],
+  imports: [DateHolidaysDirective, CurrencyPipe, DatePipe, NgTemplateOutlet, CopCurrencyPipe, LineChart, BarChart, HBarChart, DonutChart, Pagination, SearchBox, SelectDropdown],
   templateUrl: './reports.html',
   styleUrl: './reports.css',
 })
@@ -208,6 +210,28 @@ export class Reports implements OnInit {
     { value: 'repairs', label: 'Arreglos' },
     { value: 'clients', label: 'Clientes' },
   ];
+
+  protected readonly categoria = urlParam<'ajustes' | 'productos'>('categoria', 'ajustes', ['ajustes', 'productos']);
+  protected readonly categoriasInforme = [
+    { value: 'ajustes', label: 'Ajustes' },
+    { value: 'productos', label: 'Ventas de productos' },
+  ] as const;
+
+  protected cambiarCategoria(categoria: 'ajustes' | 'productos'): void {
+    if (categoria === this.categoria()) return;
+    this.categoria.set(categoria);
+    void this.loadReports();
+  }
+
+  protected navegarCategorias(event: KeyboardEvent): void {
+    const keys = ['ArrowLeft', 'ArrowRight', 'Home', 'End'];
+    if (!keys.includes(event.key)) return;
+    event.preventDefault();
+    const destino = event.key === 'Home' ? 'ajustes' : event.key === 'End' ? 'productos' :
+      this.categoria() === 'ajustes' ? 'productos' : 'ajustes';
+    this.cambiarCategoria(destino);
+    (event.currentTarget as HTMLElement).querySelector<HTMLElement>('#report-tab-' + destino)?.focus();
+  }
 
   // ---------- Período ----------
   protected readonly dateFrom = urlParam('desde', toDateKey(presetStart('3months')));
@@ -230,6 +254,16 @@ export class Reports implements OnInit {
   protected readonly ingresos = signal<ApiReporteIngresos | null>(null);
   protected readonly arreglos = signal<ApiReporteArreglos | null>(null);
   protected readonly clientes = signal<ApiReporteClientes | null>(null);
+  protected readonly productos = signal<ApiReporteProductos | null>(null);
+  protected readonly errorProductos = signal('');
+  private requestId = 0;
+  protected readonly periodoProducto = periodLabel;
+  private readonly claveProductos = computed(() => `${this.dateFrom()}|${this.dateTo()}|${this.grouping()}`);
+  protected readonly paginaProducto = linkedSignal({source: this.claveProductos, computation: () => 1});
+  protected readonly paginaPeriodoProducto = linkedSignal({source: this.claveProductos, computation: () => 1});
+  protected readonly detalleProductos = computed(() => paginate(this.productos()?.productos ?? [], this.paginaProducto(), REPORT_PAGE_SIZE));
+  protected readonly periodosProductos = computed(() => paginate(this.productos()?.periodos ?? [], this.paginaPeriodoProducto(), REPORT_PAGE_SIZE));
+
 
   ngOnInit(): void {
     this.loadReports();
@@ -267,36 +301,48 @@ export class Reports implements OnInit {
     this.loadReports();
   }
 
-  /** GET /reportes/resumen, /ingresos, /arreglos y /clientes para el período seleccionado. */
   private async loadReports(): Promise<void> {
+    const req = ++this.requestId;
+    const esProductos = this.categoria() === 'productos';
+    if (esProductos) { this.productos.set(null); this.errorProductos.set(''); }
     const range = { desde: this.dateFrom(), hasta: this.dateTo(), agrupar: this.grouping() };
     if (range.desde && range.hasta && range.desde > range.hasta) {
-      this.toast.error('La fecha inicial no puede ser mayor a la final.');
+      this.loading.set(false);
+      if (esProductos) this.errorProductos.set('La fecha inicial no puede ser mayor a la final.');
+      else this.toast.error('La fecha inicial no puede ser mayor a la final.');
       return;
     }
     this.loading.set(true);
     try {
+      if (esProductos) {
+        const productos = await this.reportService.getProductos(range);
+        if (req === this.requestId) this.productos.set(productos);
+        return;
+      }
       const [resumen, ingresos, arreglos, clientes] = await Promise.all([
         this.reportService.getResumen(range),
         this.reportService.getIngresos(range),
         this.reportService.getArreglos(range),
         this.reportService.getClientes(range),
       ]);
+      if (req !== this.requestId) return;
       this.resumen.set(resumen);
       this.ingresos.set(ingresos);
       this.arreglos.set(arreglos);
       this.clientes.set(clientes);
     } catch (err) {
-      this.toast.error(apiErrorMessage(err, 'No se pudieron cargar los reportes'));
+      if (req !== this.requestId) return;
+      if (esProductos) this.errorProductos.set(apiErrorMessage(err, 'No se pudo cargar el informe de ventas de productos'));
+      else this.toast.error(apiErrorMessage(err, 'No se pudieron cargar los reportes'));
     } finally {
-      this.loading.set(false);
+      if (req === this.requestId) this.loading.set(false);
     }
   }
 
   protected async export(format: 'excel' | 'pdf'): Promise<void> {
     this.exporting.set(true);
     try {
-      await this.reportService.download(format, TAB_TO_REPORT[this.activeTab()], {
+      await this.reportService.download(format, this.categoria() === 'productos' ? 'productos' : TAB_TO_REPORT[this.activeTab()], {
         desde: this.dateFrom(),
         hasta: this.dateTo(),
         agrupar: this.grouping(),

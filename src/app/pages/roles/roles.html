@@ -25,7 +25,7 @@
           </label>
         }
       </fieldset>
-      <p class="hint">Cada pantalla puede mostrar datos relacionados necesarios para su funcionamiento. Gestionar Arreglos incluye sus pagos. Usuarios y Roles son exclusivos del administrador.</p>
+      <p class="hint">Cada pantalla puede mostrar datos relacionados necesarios para su funcionamiento. Gestionar Arreglos incluye sus pagos. Usuarios y Roles son exclusivos del superadministrador.</p>
       @if (error()) { <p role="alert" class="error">{{error()}}</p> }
       <div class="actions"><button type="button" class="btn btn--outline" [disabled]="saving()" (click)="open.set(false)">Cancelar</button>
         <button type="submit" class="btn btn--primary" [disabled]="saving()">{{saving() ? 'Guardando…' : 'Guardar rol'}}</button></div>

@@ -1,6 +1,13 @@
+import { inicialesCliente } from '../../core/utils/iniciales-cliente';
+import { EncabezadoHistorial } from '../../shared/components/encabezado-historial/encabezado-historial';
+import { DateHolidaysDirective } from '../../shared/components/date-picker-dialog/date-holidays.directive';
+import { HistorialCompras } from '../../shared/components/historial-compras/historial-compras';
+import { RepairPaymentPanel } from '../../shared/components/repair-payment-panel/repair-payment-panel';
+import { BajaTrabajo } from '../../shared/components/baja-trabajo/baja-trabajo';
+import { RouterLink } from '@angular/router';
 import { AuthService } from '../../core/auth/auth.service';
 import { DatePipe, Location } from '@angular/common';
-import { Component, ElementRef, OnInit, computed, inject, input, signal, viewChild } from '@angular/core';
+import { afterNextRender, Component, ElementRef, Injector, OnInit, computed, inject, input, signal, viewChild } from '@angular/core';
 import { ActivatedRoute, Router } from '@angular/router';
 import { Client, ClientFormData } from '../../core/models/client.model';
 import { DEFAULT_PAYMENT_METHOD, PAYMENT_METHODS, Payment, PaymentMethod, Repair, RepairStatus } from '../../core/models/repair.model';
@@ -27,11 +34,12 @@ const HISTORY_PAGE_SIZE = 5;
 
 @Component({
   selector: 'app-client-detail',
-  imports: [DatePipe, CopCurrencyPipe, Time12Pipe, StatusBadge, PaymentMethodSelector, PaymentEditModal, ClientFormModal, NewRepairModal, Pagination],
+  imports: [DateHolidaysDirective, HistorialCompras, EncabezadoHistorial, RepairPaymentPanel, BajaTrabajo, RouterLink, DatePipe, CopCurrencyPipe, Time12Pipe, StatusBadge, PaymentMethodSelector, PaymentEditModal, ClientFormModal, NewRepairModal, Pagination],
   templateUrl: './client-detail.html',
   styleUrl: './client-detail.css',
 })
 export class ClientDetail implements OnInit {
+  protected aplicarBaja(id:number):void { this.repairService.reflejarBaja(id); }
   protected readonly access = inject(AuthService);
   private readonly clientService = inject(ClientService);
   private readonly repairService = inject(RepairService);
@@ -50,6 +58,9 @@ export class ClientDetail implements OnInit {
   readonly id = input.required<string>();
   /** ?arreglo=ID (viene de "Entregar" en Arreglos): ese arreglo se abre al cargar. */
   readonly arreglo = input<string>();
+  readonly venta = input<string>();
+  protected readonly compras = viewChild<HistorialCompras>('comprasCliente');
+  private readonly injector = inject(Injector);
 
   protected readonly fromDateKey = fromDateKey;
   protected readonly loading = signal(true);
@@ -59,13 +70,16 @@ export class ClientDetail implements OnInit {
     try {
       const [client] = await Promise.all([
         this.clientService.fetchById(Number(this.id())),
-        this.repairService.load(),
+        this.repairService.load({cliente:this.id()}),
       ]);
       this.client.set(client);
+      if (this.venta()==='1' && this.access.canManage('pedidos')) {
+        afterNextRender(() => this.compras()?.abrirVenta(), {injector:this.injector});
+      }
       // Si viene de "Entregar", se abre ese arreglo; si no, igual que en la maqueta,
       // el primer arreglo aún no entregado.
       const requested = this.clientRepairs().find((r) => r.id === Number(this.arreglo()));
-      const toOpen = requested ?? this.clientRepairs().find((r) => r.status !== 'entregado');
+      const toOpen = requested ?? this.clientRepairs().find((r) => r.status !== 'entregado' && r.status !== 'dado_de_baja');
       if (toOpen) {
         if (requested || !this.pageFromUrl) this.showPageOf(toOpen);
         this.expand(toOpen);
@@ -81,6 +95,8 @@ export class ClientDetail implements OnInit {
   }
 
   /** Vuelve atrás en el historial (conserva la página de la lista); si se abrió directo, va a /clientes. */
+  protected readonly inicialesCliente = inicialesCliente;
+
   protected goBack(): void {
     if (this.cameFromApp) this.location.back();
     else this.router.navigate(['/clientes']);
@@ -120,12 +136,12 @@ export class ClientDetail implements OnInit {
     this.repairService
       .repairs()
       .filter((r) => r.clientId === Number(this.id()))
-      .sort((a, b) => b.receivedDate.localeCompare(a.receivedDate) || b.id - a.id),
+      .sort((a, b) => (b.deliveryDate ?? b.receivedDate).localeCompare(a.deliveryDate ?? a.receivedDate) || Math.abs(b.id) - Math.abs(a.id)),
   );
 
   // ---------- Saldo pendiente ----------
   protected readonly stats = computed(() => {
-    const withDebt = this.clientRepairs().filter((r) => r.balance > 0);
+    const withDebt = this.clientRepairs().filter((r) => r.saldoConocido && r.balance > 0);
     return {
       pending: withDebt.reduce((sum, r) => sum + r.balance, 0),
       withDebt: withDebt.length,
@@ -135,7 +151,7 @@ export class ClientDetail implements OnInit {
   // ---------- Filtros ----------
   // Filtros y página del historial en la URL, para conservarlos al recargar o volver.
   protected readonly searchId = urlParam('buscar', '');
-  protected readonly statusFilter = urlParam<RepairStatus | 'all'>('estado', 'all', ['all', 'pendiente', 'en_proceso', 'listo', 'entregado']);
+  protected readonly statusFilter = urlParam<RepairStatus | 'all'>('estado', 'all', ['all', 'pendiente', 'en_proceso', 'listo', 'entregado', 'dado_de_baja']);
   protected readonly dateFrom = urlParam('desde', '');
   protected readonly dateTo = urlParam('hasta', '');
 
@@ -220,8 +236,36 @@ export class ClientDetail implements OnInit {
     }
   }
 
-  /** Registra todo el saldo pendiente con el método elegido en "Registrar Pago". */
+  protected canWorkOnRepair(repair: Repair): boolean {
+    return this.access.canManage('arreglos') && !repair.estadoVisible &&
+      ['pendiente', 'en_proceso', 'listo'].includes(repair.status);
+  }
+
+  protected canRegisterPayment(repair: Repair): boolean {
+    return this.canWorkOnRepair(repair) && repair.status !== 'pendiente' &&
+      repair.saldoConocido && repair.balance > 0;
+  }
+
+  protected async advancePendingRepair(repair: Repair, status: 'en_proceso' | 'listo'): Promise<void> {
+    if (this.busy() || !this.canWorkOnRepair(repair) || repair.status !== 'pendiente') return;
+    this.busy.set(true);
+    try {
+      const { email } = await this.repairService.changeStatus(repair.id, status);
+      this.toast.success(`${repair.code} pasó a ${status === 'listo' ? 'Listo' : 'En Taller'}.`);
+      if (email) {
+        if (email.enviado) this.toast.info('Se notificó al cliente por correo.');
+        else this.toast.info(`No se envió el correo: ${email.motivo ?? 'motivo desconocido'}.`);
+      }
+    } catch (err) {
+      this.toast.error(apiErrorMessage(err, 'No se pudo cambiar el estado'));
+    } finally {
+      this.busy.set(false);
+    }
+  }
+
+  /** Saldar el arreglo y registrar su entrega es una sola operación. */
   protected async registerPayment(repair: Repair): Promise<void> {
+    if (this.busy() || !this.canRegisterPayment(repair)) return;
     const method = this.paymentMethod();
     if (!method) {
       this.toast.error('Selecciona el método de pago.');
@@ -231,17 +275,19 @@ export class ClientDetail implements OnInit {
     const methodLabel = PAYMENT_METHODS.find((m) => m.value === method)?.label ?? method;
     const ok = await this.confirm.ask({
       title: 'Registrar pago',
-      message: `¿Registrar pago de $${amount.toLocaleString('es-CO')} en ${methodLabel}?`,
-      confirmLabel: 'Registrar',
+      message: `¿Registrar el saldo de $${amount.toLocaleString('es-CO')} en ${methodLabel} y marcar el arreglo como entregado?`,
+      confirmLabel: 'Registrar y entregar',
       tone: 'warning',
     });
-    if (!ok) return;
+    if (!ok || this.busy()) return;
     this.busy.set(true);
     try {
       const payment = await this.paymentService.create(repair.id, amount, method);
-      this.payments.update((list) => [...list, payment]);
-      this.paymentMethod.set(DEFAULT_PAYMENT_METHOD);
-      this.toast.success(`Pago de $${amount.toLocaleString('es-CO')} registrado en ${repair.code}.`);
+      if (this.expandedId() === repair.id) {
+        this.payments.update((list) => [...list.filter(p => p.id !== payment.id), payment]);
+        this.paymentMethod.set(DEFAULT_PAYMENT_METHOD);
+      }
+      this.toast.success(`Pago registrado. ${repair.code} quedó entregado.`);
     } catch (err) {
       // El backend valida que el monto no supere el saldo pendiente.
       this.toast.error(apiErrorMessage(err, 'No se pudo registrar el pago'));
@@ -251,15 +297,7 @@ export class ClientDetail implements OnInit {
   }
 
   protected async markDelivered(repair: Repair): Promise<void> {
-    if (repair.balance > 0) {
-      const ok = await this.confirm.ask({
-        title: 'Arreglo con saldo pendiente',
-        message: `${repair.code} aún debe $${repair.balance.toLocaleString('es-CO')}. ¿Marcarlo como entregado de todas formas?`,
-        confirmLabel: 'Entregar',
-        tone: 'warning',
-      });
-      if (!ok) return;
-    }
+    if (this.busy() || !this.canWorkOnRepair(repair) || repair.status === 'pendiente' || !repair.saldoConocido || repair.balance > 0) return;
     this.busy.set(true);
     try {
       await this.repairService.markDelivered(repair.id);

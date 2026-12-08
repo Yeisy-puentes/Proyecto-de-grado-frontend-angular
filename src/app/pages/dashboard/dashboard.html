@@ -1,4 +1,5 @@
 <div class="u-container u-stack-6 dash">
+  @if (error()) { <p class="card card-pad-sm" role="alert">No se pudo cargar el Dashboard.</p> }
 
   <!-- Tarjetas: al hacer clic cambian la lista de la tarjeta principal -->
   @let g = groups();
@@ -47,7 +48,7 @@
       <div class="trend-header u-mb-4">
         <div>
           <h3 class="u-text-lg u-font-bold u-text-dark">{{ list.title }}</h3>
-          <p class="trend-subtitle today-label">{{ today | date: "EEEE d 'de' MMMM" }}</p>
+          <p class="trend-subtitle today-label">@if (list.group === 'listos') { Aún sin entregar } @else { {{ (list.group === 'manana' ? tomorrow : today) | date: "EEEE d 'de' MMMM" }} }</p>
         </div>
         <p class="trend-total">{{ list.items.length }} <span>{{ list.items.length === 1 ? 'arreglo' : 'arreglos' }}</span></p>
       </div>
@@ -108,8 +109,8 @@
   <a
     class="delivery-row"
     [class.delivery-row--narrow]="narrow"
-    [routerLink]="toAgenda ? ['/agenda'] : ['/clientes', repair.clientId]"
-    [queryParams]="toAgenda ? { fecha: repair.deliveryDate, arreglo: repair.id } : null"
+    [routerLink]="!toAgenda && acceso.canView('clientes') ? ['/clientes', repair.clientId] : (acceso.canView('agenda') && repair.deliveryDate ? ['/agenda'] : (acceso.canView('clientes') ? ['/clientes', repair.clientId] : null))"
+    [queryParams]="(toAgenda || !acceso.canView('clientes')) && acceso.canView('agenda') && repair.deliveryDate ? { fecha: repair.deliveryDate, arreglo: repair.id } : null"
   >
     <div class="delivery-when">
       @if (showDate) {

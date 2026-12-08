@@ -11,12 +11,12 @@ import { Users } from './users';
 describe('Interfajas Usuarios', () => {
   let fx: ComponentFixture<Users>;
   let mock: HttpTestingController;
-  const roles = [{id_rol:1,nombre_rol:'Administrador'},{id_rol:2,nombre_rol:'Empleado'}];
-  const admin = {id_usuario:1,nombre_completo:'Responsable',correo:'owner@example.test',id_rol:1,nombre_rol:'Administrador',activo:1};
+  const roles = [{id_rol:1,nombre_rol:'Superadministrador'},{id_rol:2,nombre_rol:'Empleado'}];
+  const admin = {id_usuario:1,nombre_completo:'Responsable',correo:'owner@example.test',id_rol:1,nombre_rol:'Superadministrador',activo:1};
   let role: string;
   let inSession: boolean;
   beforeEach(async () => {
-    role='Administrador';inSession=true;
+    role='Superadministrador';inSession=true;
     await TestBed.configureTestingModule({imports:[Users],providers:[
       provideHttpClient(), provideHttpClientTesting(),
       {provide:AuthService,useValue:{user:()=>({sub:1,nombre_rol:role}),isAuthenticated:()=>inSession}},

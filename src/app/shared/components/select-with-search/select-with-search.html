@@ -1,0 +1,32 @@
+  <button type="button" class="select select-trigger" #boton [id]="controlId()" [disabled]="disabled()"
+    aria-haspopup="listbox" [attr.aria-expanded]="abierto()" [attr.aria-controls]="abierto()?listaId():null"
+    [attr.aria-invalid]="invalid()?'true':null" [attr.aria-describedby]="invalid()?controlId()+'-error':null"
+    (click)="abrirOCerrar()" (keydown)="teclaActivar($event)">
+    <span [class.placeholder]="!seleccionado()">{{seleccionado()?.label || placeholder()}}</span>
+    <span class="select-arrow" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></span>
+  </button>
+  @if(abierto()){
+    <div class="select-popup">
+      @if(conBusqueda()){
+      <div class="select-search">
+        <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 4 4"/></svg>
+        <input #entrada class="input" type="search" role="combobox" aria-expanded="true" aria-autocomplete="list" autocomplete="off"
+          [attr.aria-label]="searchLabel()" [placeholder]="searchLabel()" [attr.aria-controls]="listaId()"
+          [attr.aria-activedescendant]="idActivo()"
+          [value]="query()" (input)="filtrar(entrada.value)" (keydown)="teclas($event)">
+      </div>
+      }
+      <ul #lista class="select-options" role="listbox" [id]="listaId()" [attr.aria-label]="placeholder()"
+        [attr.tabindex]="conBusqueda() ? null : 0" [attr.aria-activedescendant]="conBusqueda()?null:idActivo()" (keydown)="teclas($event)">
+        @for(o of resultados();track o.value){
+          <li role="option" [id]="listaId()+'-'+$index" [attr.aria-selected]="o.value===value()"
+            [class.opcion-activa]="activo()===$index" (mousedown)="$event.preventDefault()" (click)="seleccionar(o)">
+            <span>{{o.label}}</span>
+            @if(o.value===value()){<svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m5 12 4 4L19 6"/></svg>}
+          </li>
+        }
+      </ul>
+      @if(!resultados().length){<p class="sin-resultados" role="status">{{query()?'Sin coincidencias':'No hay opciones disponibles'}}</p>}
+    </div>
+  }
+@if(invalid()){<span class="select-error" [id]="controlId()+'-error'" role="alert">{{options().length?'Selecciona una opción.':placeholder()}}</span>}

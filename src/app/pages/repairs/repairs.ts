@@ -1,3 +1,7 @@
+import { inicialesCliente } from '../../core/utils/iniciales-cliente';
+import { HORA_ENTREGA_SUGERIDA, siguienteDiaHabil } from '../../core/utils/calendario-colombia';
+import { DateHolidaysDirective } from '../../shared/components/date-picker-dialog/date-holidays.directive';
+import { BajaTrabajo } from '../../shared/components/baja-trabajo/baja-trabajo';
 import { AuthService } from '../../core/auth/auth.service';
 import { DatePipe } from '@angular/common';
 import { Component, ElementRef, OnDestroy, OnInit, computed, inject, signal, viewChild } from '@angular/core';
@@ -20,7 +24,7 @@ import { ConfirmService } from '../../core/services/confirm.service';
 import { PaymentService } from '../../core/services/payment.service';
 import { EmailNotification, RepairService } from '../../core/services/repair.service';
 import { ToastService } from '../../core/services/toast.service';
-import { fromDateKey, nowTime, todayKey } from '../../core/utils/date.utils';
+import { fromDateKey, todayKey } from '../../core/utils/date.utils';
 import { apiErrorMessage } from '../../core/utils/http-error';
 import { urlPage, urlParam } from '../../core/utils/url-state';
 import { ClientFormModal } from '../../shared/components/client-form-modal/client-form-modal';
@@ -76,7 +80,6 @@ function dateSearchKeys(dateKey: string | null): string[] {
 }
 
 /** Hora de entrega que se propone por defecto (5:30 p. m.); se puede cambiar en el formulario. */
-const DEFAULT_DELIVERY_TIME = '17:30';
 
 interface RepairForm extends Omit<RepairFormData, 'clientId'> {
   /** Abono inicial (solo al crear; luego los pagos se registran en el detalle del cliente). */
@@ -88,10 +91,8 @@ function emptyForm(): RepairForm {
   return {
     description: '',
     status: 'pendiente',
-    receivedDate: todayKey(),
-    receivedTime: nowTime(),
-    deliveryDate: '',
-    deliveryTime: DEFAULT_DELIVERY_TIME,
+    deliveryDate: siguienteDiaHabil(),
+    deliveryTime: HORA_ENTREGA_SUGERIDA,
     cost: 0,
     initialPayment: 0,
     paymentMethod: DEFAULT_PAYMENT_METHOD,
@@ -102,7 +103,7 @@ import { MoneyInput } from '../../shared/forms/money-input.directive';
 
 @Component({
   selector: 'app-repairs',
-  imports: [FormsModule, RouterLink, DatePipe, CopCurrencyPipe, Time12Pipe, StatusBadge, PaymentMethodSelector, PaymentEditModal, ClientFormModal, FieldError, FormValidation, MoneyInput, Pagination, SelectDropdown, DatePickerDialog],
+  imports: [DateHolidaysDirective, BajaTrabajo, FormsModule, RouterLink, DatePipe, CopCurrencyPipe, Time12Pipe, StatusBadge, PaymentMethodSelector, PaymentEditModal, ClientFormModal, FieldError, FormValidation, MoneyInput, Pagination, SelectDropdown, DatePickerDialog],
   templateUrl: './repairs.html',
   styleUrl: './repairs.css',
   host: {
@@ -113,6 +114,8 @@ import { MoneyInput } from '../../shared/forms/money-input.directive';
   },
 })
 export class Repairs implements OnInit, OnDestroy {
+  protected readonly inicialesCliente = inicialesCliente;
+  protected aplicarBaja(id:number):void { this.repairService.reflejarBaja(id); }
   protected readonly access = inject(AuthService);
   private readonly repairService = inject(RepairService);
   private readonly clientService = inject(ClientService);
@@ -140,7 +143,7 @@ export class Repairs implements OnInit, OnDestroy {
   // ---------- Filtros ----------
   // Búsqueda, filtro y página se guardan en la URL para conservarlos al volver de otra pantalla.
   protected readonly search = urlParam('buscar', '');
-  protected readonly statusFilter = urlParam<StatusFilter>('estado', 'all', ['all', 'pendiente', 'en_proceso', 'listo', 'entregado']);
+  protected readonly statusFilter = urlParam<StatusFilter>('estado', 'all', ['all', 'pendiente', 'en_proceso', 'listo', 'entregado', 'dado_de_baja']);
 
   protected readonly pillFilters: { value: StatusFilter; label: string }[] = [
     { value: 'all', label: 'Todos' },
@@ -148,6 +151,7 @@ export class Repairs implements OnInit, OnDestroy {
     { value: 'en_proceso', label: 'En Taller' },
     { value: 'listo', label: 'Listos' },
     { value: 'entregado', label: 'Entregados' },
+    {value:'dado_de_baja', label:'Dados de baja'},
   ];
 
   /**
@@ -161,7 +165,7 @@ export class Repairs implements OnInit, OnDestroy {
     const matches = this.repairService.repairs().filter((r) => {
       const matchesSearch =
         !term ||
-        [r.code, String(r.id), r.clientName, r.clientCedula, ...dateSearchKeys(r.deliveryDate), ...dateSearchKeys(r.receivedDate)].some(
+        [r.code, String(r.id), r.clientName, r.clientCedula, r.description, ...dateSearchKeys(r.deliveryDate), ...dateSearchKeys(r.receivedDate)].some(
           (value) => normalizeSearch(value).includes(term),
         );
       return matchesSearch && (status === 'all' || r.status === status);
@@ -173,7 +177,7 @@ export class Repairs implements OnInit, OnDestroy {
         direction *
         ((a.deliveryDate ?? a.receivedDate).localeCompare(b.deliveryDate ?? b.receivedDate) ||
           (a.deliveryTime ?? '').localeCompare(b.deliveryTime ?? '') ||
-          a.id - b.id),
+          Math.abs(a.id) - Math.abs(b.id)),
     );
   });
 
@@ -263,7 +267,7 @@ export class Repairs implements OnInit, OnDestroy {
    * como atrasados: ya están terminados), 'today' si se entrega hoy.
    */
   protected deliveryAlert(repair: Repair): { kind: 'overdue' | 'today'; label: string } | null {
-    if (repair.status === 'entregado' || !repair.deliveryDate) return null;
+    if (repair.status === 'entregado' || repair.status === 'dado_de_baja' || !repair.deliveryDate) return null;
     const today = todayKey();
     if (repair.deliveryDate === today) return { kind: 'today', label: 'Entrega hoy' };
     if (repair.deliveryDate < today && (repair.status === 'pendiente' || repair.status === 'en_proceso')) {
@@ -353,6 +357,7 @@ export class Repairs implements OnInit, OnDestroy {
   protected readonly savingPayment = signal(false);
 
   protected openPayment(repair: Repair): void {
+    if (repair.status === 'pendiente') return;
     this.paymentRepair.set(repair);
     this.paymentAmount.set('');
     this.paymentMethod.set(DEFAULT_PAYMENT_METHOD);
@@ -364,8 +369,7 @@ export class Repairs implements OnInit, OnDestroy {
 
   /** Muestra el monto con separador de miles mientras se escribe (30000 -> 30.000). */
   protected onPaymentAmountInput(value: string): void {
-    const digits = value.replace(/[^\d]/g, '');
-    this.paymentAmount.set(digits ? Number(digits).toLocaleString('es-CO') : '');
+    this.paymentAmount.set(value.replace(/[^\d.,]/g, ''));
   }
 
   protected payFullBalance(repair: Repair): void {
@@ -375,7 +379,7 @@ export class Repairs implements OnInit, OnDestroy {
   protected async submitPayment(): Promise<void> {
     const repair = this.paymentRepair();
     if (!repair) return;
-    const amount = Number(this.paymentAmount().replace(/[^\d]/g, ''));
+    const amount = Number(this.paymentAmount().replace(/\./g, '').replace(',', '.'));
     const method = this.paymentMethod();
     if (!amount) {
       this.toast.error('Ingresa un monto válido.');
@@ -396,7 +400,7 @@ export class Repairs implements OnInit, OnDestroy {
       this.toast.success(
         remaining > 0
           ? `Pago de $${amount.toLocaleString('es-CO')} registrado en ${repair.code}. Saldo: $${remaining.toLocaleString('es-CO')}.`
-          : `${repair.code} quedó pagado por completo.`,
+          : repair.status === 'entregado' ? `${repair.code} quedó pagado por completo.` : `${repair.code} quedó pagado y entregado.`,
       );
       this.paymentRepair.set(null);
     } catch (err) {
@@ -420,7 +424,7 @@ export class Repairs implements OnInit, OnDestroy {
     return this.paymentService
       .payments()
       .filter((p) => p.repairId === id)
-      .sort((a, b) => b.date.localeCompare(a.date) || b.id - a.id);
+      .sort((a, b) => (b.date ?? '').localeCompare(a.date ?? '') || b.id - a.id);
   });
 
   protected readonly detailClient = computed(() => {
@@ -468,10 +472,8 @@ export class Repairs implements OnInit, OnDestroy {
     this.form = {
       description: repair.description,
       status: repair.status,
-      receivedDate: repair.receivedDate,
-      receivedTime: repair.receivedTime ?? '',
       deliveryDate: repair.deliveryDate ?? '',
-      deliveryTime: repair.deliveryTime ?? DEFAULT_DELIVERY_TIME,
+      deliveryTime: repair.deliveryTime ?? '',
       cost: repair.cost,
       initialPayment: 0,
       paymentMethod: DEFAULT_PAYMENT_METHOD,
@@ -529,20 +531,24 @@ export class Repairs implements OnInit, OnDestroy {
       this.toast.error('Selecciona un cliente para el arreglo.');
       return;
     }
-    if (this.form.deliveryDate && this.form.deliveryDate < this.form.receivedDate) {
+    const editingRepair = this.editing();
+    if (!editingRepair && (!this.form.deliveryDate || !this.form.deliveryTime)) {
+      this.toast.error('Ingresa la fecha y la hora estimadas de entrega.');
+      return;
+    }
+    if (editingRepair?.receivedDate && this.form.deliveryDate && this.form.deliveryDate < editingRepair.receivedDate) {
       this.toast.error('La fecha de entrega no puede ser anterior a la fecha de recepción.');
       return;
     }
     if (
-      this.form.deliveryDate === this.form.receivedDate &&
-      this.form.receivedTime &&
+      editingRepair?.receivedDate && this.form.deliveryDate === editingRepair.receivedDate &&
+      editingRepair.receivedTime &&
       this.form.deliveryTime &&
-      this.form.deliveryTime < this.form.receivedTime
+      this.form.deliveryTime < editingRepair.receivedTime
     ) {
       this.toast.error('La hora de entrega no puede ser anterior a la hora de recepción el mismo día.');
       return;
     }
-    const editingRepair = this.editing();
     if (editingRepair && Number(this.form.cost) < editingRepair.paid) {
       this.toast.error('El costo total no puede ser menor a lo que ya se ha pagado.');
       return;
@@ -563,8 +569,6 @@ export class Repairs implements OnInit, OnDestroy {
       clientId: client.id,
       description: this.form.description,
       status: this.form.status,
-      receivedDate: this.form.receivedDate,
-      receivedTime: this.form.receivedTime,
       deliveryDate: this.form.deliveryDate,
       deliveryTime: this.form.deliveryDate ? this.form.deliveryTime : '',
       cost: Number(this.form.cost) || 0,

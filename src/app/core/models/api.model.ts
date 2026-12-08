@@ -30,9 +30,10 @@ export interface ApiCliente {
   correo: string | null;
   telefono: string | null;
   direccion: string | null;
+  modificacion_us?: number | string | null;
 }
 
-export type ApiClienteInput = Omit<ApiCliente, 'id_cliente'>;
+export type ApiClienteInput = Omit<ApiCliente, 'id_cliente' | 'modificacion_us'>;
 
 export interface ApiEstado {
   id_estado: number;
@@ -47,8 +48,11 @@ export interface ApiTipoPago {
 
 export interface ApiArreglo {
   id_arreglo: number;
+  numero_visible?: string;
+  estado_visible?: string | null;
+  fecha_real_entrega?: string | null;
   descripcion: string | null;
-  fecha_ingreso: string;
+  fecha_ingreso: string | null;
   /** TIME de MySQL: "HH:MM:SS" */
   hora_ingreso: string | null;
   fecha_entrega: string | null;
@@ -65,30 +69,28 @@ export interface ApiArreglo {
   estado_orden?: number;
   usuario_nombre?: string | null;
   pagado?: ApiNumber;
-  saldo_pendiente?: ApiNumber;
+  saldo_pendiente?: ApiNumber | null;
   notificacion_correo?: { enviado: boolean; motivo?: string } | null;
 }
 
 export interface ApiArregloInput {
   descripcion: string | null;
-  fecha_ingreso: string;
-  hora_ingreso: string | null;
   fecha_entrega: string | null;
   hora_entrega: string | null;
   valor: number;
   id_cliente: number;
   id_estado?: number;
   /** Solo al crear: el backend guarda el arreglo y el abono en una sola transacción. */
-  abono_inicial?: { monto: number; id_tipo_pago: number; fecha_pago: string };
+  abono_inicial?: { monto: number; id_tipo_pago: number };
 }
 
 export interface ApiPago {
   id_pago: number;
   monto: ApiNumber;
-  fecha_pago: string;
-  id_tipo_pago: number;
+  fecha_pago: string | null;
+  id_tipo_pago: number | null;
   id_arreglo: number;
-  tipo_pago: string;
+  tipo_pago: string | null;
 }
 
 export interface ApiPagoInput {
@@ -214,4 +216,19 @@ export interface ApiReporteClientes extends ApiRango {
   todosClientes: Pick<ApiCliente, 'id_cliente' | 'nombre_completo' | 'cedula' | 'telefono' | 'correo'>[];
 }
 
-export type ReportType = 'resumen' | 'ingresos' | 'arreglos' | 'clientes';
+export type ReportType = 'resumen' | 'ingresos' | 'arreglos' | 'clientes' | 'productos';
+
+export interface CifrasProductos {
+  partidas: number | string;
+  unidades: number | string;
+  vendido: string;
+  sin_importe: number | string;
+}
+export interface ApiReporteProductos {
+  desde: string;
+  hasta: string;
+  agrupacion: ReportGrouping;
+  totales: CifrasProductos & { cobrado: string };
+  periodos: (CifrasProductos & { periodo: string; cobrado: string })[];
+  productos: (CifrasProductos & { producto: string })[];
+}

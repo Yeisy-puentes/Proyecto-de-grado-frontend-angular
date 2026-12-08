@@ -1,6 +1,7 @@
 import { DatePipe, NgTemplateOutlet } from '@angular/common';
 import { Component, DestroyRef, OnInit, afterNextRender, computed, inject, signal } from '@angular/core';
-import { RouterLink } from '@angular/router';
+import { ActivatedRoute, RouterLink } from '@angular/router';
+import { AuthService } from '../../core/auth/auth.service';
 import { Repair } from '../../core/models/repair.model';
 import { RepairService } from '../../core/services/repair.service';
 import { ToastService } from '../../core/services/toast.service';
@@ -52,15 +53,17 @@ function byDeliveryDesc(a: Repair, b: Repair): number {
 export class Dashboard implements OnInit {
   private readonly repairService = inject(RepairService);
   private readonly toast = inject(ToastService);
+  protected readonly acceso = inject(AuthService);
+  private readonly initialGroup = inject(ActivatedRoute).snapshot.queryParamMap.has('grupo');
+  protected readonly error = signal(false);
 
   protected readonly fromDateKey = fromDateKey;
   protected readonly loading = this.repairService.loading;
 
   protected readonly today = new Date();
   private readonly todayKey = todayKey();
-  private readonly tomorrowKey = toDateKey(
-    new Date(this.today.getFullYear(), this.today.getMonth(), this.today.getDate() + 1),
-  );
+  protected readonly tomorrow = new Date(this.today.getFullYear(), this.today.getMonth(), this.today.getDate() + 1);
+  private readonly tomorrowKey = toDateKey(this.tomorrow);
 
   /** Pantalla angosta: las listas se paginan en vez de desplazarse por dentro. */
   protected readonly compact = signal(false);
@@ -83,8 +86,10 @@ export class Dashboard implements OnInit {
 
   async ngOnInit(): Promise<void> {
     try {
-      await this.repairService.load();
+      await this.repairService.load('tablero');
+      if (!this.initialGroup && this.activeGroup() === 'hoy' && !this.groups().hoy.length && this.groups().listos.length) this.selectGroup('listos');
     } catch (err) {
+      this.error.set(true);
       this.toast.error(apiErrorMessage(err, 'No se pudo cargar el dashboard'));
     }
   }
@@ -93,16 +98,16 @@ export class Dashboard implements OnInit {
   private readonly notDelivered = computed(() =>
     this.repairService
       .repairs()
-      .filter((r) => r.status !== 'entregado')
+      .filter((r) => r.status !== 'entregado' && r.status !== 'dado_de_baja')
       .sort(byDelivery),
   );
 
   protected readonly groups = computed<Record<DeliveryGroup, Repair[]>>(() => {
     const list = this.notDelivered();
     return {
-      // Hoy y mañana: solo los que siguen en estado Pendiente (sin empezar).
-      hoy: list.filter((r) => r.status === 'pendiente' && r.deliveryDate === this.todayKey),
-      manana: list.filter((r) => r.status === 'pendiente' && r.deliveryDate === this.tomorrowKey),
+      // Se debe entregar aunque ya esté listo o todavía se encuentre en taller.
+      hoy: list.filter((r) => r.deliveryDate === this.todayKey),
+      manana: list.filter((r) => r.deliveryDate === this.tomorrowKey),
       // Listos: todos, del más reciente al más antiguo por fecha de entrega.
       listos: list.filter((r) => r.status === 'listo').sort(byDeliveryDesc),
     };

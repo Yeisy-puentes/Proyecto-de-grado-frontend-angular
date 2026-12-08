@@ -12,7 +12,7 @@ export const adminGuard: CanActivateFn = () => {
   const auth = inject(AuthService);
   const router = inject(Router);
   if (!auth.isAuthenticated()) return router.createUrlTree(['/login']);
-  return auth.user()?.nombre_rol === 'Administrador' ? true : router.createUrlTree(['/sin-acceso']);
+  return auth.user()?.nombre_rol === 'Superadministrador' ? true : router.createUrlTree(['/sin-acceso']);
 };
 
 export const livePermissionGuard: CanActivateChildFn = async (route) => {
