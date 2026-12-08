@@ -1,5 +1,5 @@
 import { Routes } from '@angular/router';
-import { adminGuard, authGuard, guestGuard, livePermissionGuard } from './core/auth/auth.guard';
+import { authGuard, settingsGuard, guestGuard, livePermissionGuard } from './core/auth/auth.guard';
 import { MainLayout } from './layout/main-layout/main-layout';
 import { Login } from './pages/login/login';
 
@@ -20,9 +20,11 @@ export const routes: Routes = [
     children: [
       { path: 'inicio', loadComponent: () => import('./pages/roles/no-access').then(m => m.NoAccess) },
       { path: 'sin-acceso', title: 'Sin acceso · Interfajas', loadComponent: () => import('./pages/roles/no-access').then(m => m.NoAccess) },
-      { path: 'roles', title: 'Roles y permisos · Interfajas', canActivate: [adminGuard], loadComponent: () => import('./pages/roles/roles').then(m => m.Roles) },
-      { path: 'series-documentos', title: 'Facturas y remisiones · Interfajas', data: { screen: 'series-documentos' }, loadComponent: () => import('./pages/series-documentos/series-documentos').then(m => m.SeriesDocumentos) },
-      { path: 'usuarios', title: 'Usuarios · Interfajas', canActivate: [adminGuard], loadComponent: () => import('./pages/users/users').then(m => m.Users) },
+      { path: 'configuracion', title: 'Configuración · Interfajas', canActivate: [settingsGuard],
+        loadComponent: () => import('./pages/configuracion/configuracion').then(m => m.Configuracion) },
+      { path: 'roles', pathMatch: 'full', redirectTo: 'configuracion?seccion=roles' },
+      { path: 'usuarios', pathMatch: 'full', redirectTo: 'configuracion?seccion=usuarios' },
+      { path: 'series-documentos', pathMatch: 'full', redirectTo: 'configuracion?seccion=facturas' },
       {
         path: 'dashboard',
         data: { screen: 'dashboard' },

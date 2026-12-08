@@ -1,6 +1,6 @@
 <section class="u-container u-stack-6">
   <header class="section-header users-header">
-    <div><h2>Usuarios</h2><p>Asigna a cada usuario un rol. El rol determina qué puede ver y gestionar. <a routerLink="/roles">Administrar roles</a>.</p></div>
+    <div><h2>Usuarios</h2><p>Asigna a cada usuario un rol. El rol determina qué puede ver y gestionar. <a routerLink="/configuracion" [queryParams]="{seccion:'roles'}">Administrar roles</a>.</p></div>
     @if (!formOpen()) {
       <button type="button" class="btn btn--primary" [disabled]="isLoading() || !!loadError()" (click)="begin()">+ Nuevo usuario</button>
     }

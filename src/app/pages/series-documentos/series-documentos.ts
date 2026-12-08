@@ -11,6 +11,7 @@ type Serie = {id:number; tipo:Tipo; prefijo:string; resolucion:string|null; desd
 type Parametros = {series:Serie[]; base:{tipo:Tipo;prefijo:string;siguiente:string}[];hoy:string};
 
 @Component({
+  selector: 'app-series-documentos',
   imports:[DateHolidaysDirective, DatePipe],
   templateUrl:'./series-documentos.html',
   styleUrl:'./series-documentos.css'

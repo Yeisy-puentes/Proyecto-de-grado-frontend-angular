@@ -25,3 +25,9 @@ export const livePermissionGuard: CanActivateChildFn = async (route) => {
   const screen = route.data['screen'] as string | undefined;
   return !screen || auth.canView(screen) ? true : router.createUrlTree(['/sin-acceso']);
 };
+
+export const settingsGuard: CanActivateFn = () => {
+  const auth = inject(AuthService);
+  return (auth.user()?.nombre_rol === 'Superadministrador' || auth.canView('series-documentos'))
+    ? true : inject(Router).createUrlTree(['/sin-acceso']);
+};

@@ -7,7 +7,7 @@ interface NavItem {
   path: string;
   label: string;
   screen?: string;
-  icon: 'dashboard' | 'repairs' | 'orders' | 'agenda' | 'clients' | 'reports' | 'roles' | 'products' | 'documents';
+  icon: 'dashboard' | 'repairs' | 'orders' | 'agenda' | 'clients' | 'reports' | 'roles' | 'products' | 'documents' | 'settings';
 }
 
 @Component({
@@ -31,14 +31,12 @@ export class Sidebar {
     { path: '/clientes', label: 'Clientes', icon: 'clients' },
     { path: '/informes', label: 'Informes', icon: 'reports' },
     { path: '/productos', label: 'Productos', icon: 'products' },
-    { path: '/series-documentos', label: 'Facturas y remisiones', icon: 'documents' },
   ];
 
   protected readonly navItems = computed<NavItem[]>(() => {
     const pages = this.baseNav.filter(item => this.auth.canView(item.screen ?? item.path.slice(1)));
-    return this.auth.user()?.nombre_rol === 'Superadministrador' ? [...pages,
-      { path: '/usuarios', label: 'Usuarios', icon: 'clients' },
-      { path: '/roles', label: 'Roles y permisos', icon: 'roles' }] : pages;
+    return this.auth.user()?.nombre_rol === 'Superadministrador' || this.auth.canView('series-documentos')
+      ? [...pages, { path: '/configuracion', label: 'Configuración', icon: 'settings' }] : pages;
   });
 
   protected onFocusOut(event: FocusEvent): void {

@@ -3,7 +3,7 @@
     <h2 id="roles-title">Roles y permisos</h2>
     <p>Define qué pantallas puede ver o gestionar cada perfil. Los permisos se aplican a todos sus usuarios.</p>
   </div><div class="actions">
-    <a class="btn btn--outline" routerLink="/usuarios">Ver usuarios</a>
+    <a class="btn btn--outline" routerLink="/configuracion" [queryParams]="{seccion:'usuarios'}">Ver usuarios</a>
     <button type="button" class="btn btn--primary" [disabled]="loading() || !!loadError() || saving()" (click)="begin()">+ Nuevo rol</button>
   </div></header>
   @if (notice()) { <p class="notice" role="status">{{notice()}}</p> }
