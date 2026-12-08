@@ -27,24 +27,38 @@
         <label class="field" for="smtp-reply">Correo para respuestas (opcional)<input class="input" id="smtp-reply" type="email" formControlName="replyTo" /></label>
       </div>
       @if (!s.enabled) {
-        <button class="btn btn--primary" type="submit" [disabled]="busy() || form.invalid || !s.serverReady">Guardar configuración</button>
+        <button class="btn btn--primary mail-btn" type="submit" [disabled]="busy() || form.invalid || !s.serverReady">Guardar configuración</button>
       }
     </form>
     @if (s.draft) {
       <div class="settings-actions">
-        <button type="button" class="btn btn--outline" [disabled]="busy() || !s.serverReady || form.dirty" (click)="execute('probar')">Probar conexión</button>
+        <button type="button" class="btn btn--outline mail-btn mail-btn--test" [disabled]="busy() || !s.serverReady || form.dirty" (click)="execute('probar')">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12h4l3-7 4 14 3-7h4"/></svg>
+          <span>Probar conexión</span>
+        </button>
         @if (s.enabled) {
-          <button type="button" class="btn btn--outline" [disabled]="busy()" (click)="confirm.set('desactivar')">Desactivar envíos</button>
+          <button type="button" class="btn btn--outline mail-btn mail-btn--stop" [disabled]="busy()" (click)="confirm.set('desactivar')">Desactivar envíos</button>
         } @else {
-          <button type="button" class="btn btn--primary" [disabled]="busy() || !s.serverReady || form.dirty" (click)="confirm.set('activar')">Activar envíos</button>
+          <button type="button" class="btn btn--primary mail-btn" [disabled]="busy() || !s.serverReady || form.dirty" (click)="confirm.set('activar')">Activar envíos</button>
         }
       </div>
     }
+    <div class="mail-test-result" role="status" aria-atomic="true">
+      @if (connectionVerified()) {
+        <div class="mail-verified">
+          <svg class="mail-verified__icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 12 4 4 8-8"/></svg>
+          <div>
+            <strong>Conexión verificada</strong>
+            <p>El servidor SMTP aceptó la autenticación. No se envió ningún correo.</p>
+          </div>
+        </div>
+      }
+    </div>
     @if (confirm(); as action) {
       <div class="settings-confirm" role="group" aria-label="Confirmación de envíos">
         <p>{{ action === 'activar' ? 'Interfajas probará la conexión y activará los avisos nuevos. No enviará avisos históricos.' : 'Los avisos nuevos y los correos de recuperación dejarán de enviarse.' }}</p>
-        <button type="button" class="btn btn--primary" [disabled]="busy()" (click)="execute(action)">Confirmar</button>
-        <button type="button" class="btn btn--outline" (click)="confirm.set(null)">Cancelar</button>
+        <button type="button" class="btn btn--primary mail-btn" [disabled]="busy()" (click)="execute(action)">Confirmar</button>
+        <button type="button" class="btn btn--outline mail-btn" (click)="confirm.set(null)">Cancelar</button>
       </div>
     }
   } @else if (!busy()) {

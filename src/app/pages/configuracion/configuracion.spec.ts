@@ -63,6 +63,8 @@ describe('Configuración centralizada', () => {
     await vi.waitFor(()=>expect(component['busy']()).toBe(false));
     await f.whenStable();
     f.detectChanges();
+    expect(f.nativeElement.querySelector('[role="status"] .mail-verified')?.textContent).toContain('Conexión verificada');
+    expect(f.nativeElement.querySelector('.mail-verified').textContent).toContain('No se envió ningún correo');
     http.expectNone(smtp+'/activar');
     f.debugElement.queryAll(By.css('button')).find(el=>el.nativeElement===button('Activar envíos'))!.triggerEventHandler('click');
     f.detectChanges();
@@ -74,5 +76,12 @@ describe('Configuración centralizada', () => {
     f.detectChanges();
     expect(f.nativeElement.textContent).toContain('Envíos activos');
     expect(button('Desactivar envíos')).toBeTruthy();
+    expect(f.nativeElement.querySelector('.mail-verified')).toBeNull();
+    f.debugElement.queryAll(By.css('button')).find(el=>el.nativeElement===button('Probar conexión'))!.triggerEventHandler('click');
+    http.expectOne(smtp+'/probar').flush({error:'No se pudo verificar SMTP.'},{status:422,statusText:'Unprocessable Entity'});
+    await vi.waitFor(()=>expect(component['busy']()).toBe(false));
+    f.detectChanges();
+    expect(f.nativeElement.querySelector('[role="alert"]')?.textContent).toContain('No se pudo verificar SMTP.');
+    expect(f.nativeElement.querySelector('.mail-verified')).toBeNull();
   });
 });

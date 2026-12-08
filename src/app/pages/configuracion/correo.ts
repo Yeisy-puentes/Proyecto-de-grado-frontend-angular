@@ -17,6 +17,7 @@ export class ConfiguracionCorreo {
   protected readonly busy = signal(false);
   protected readonly error = signal('');
   protected readonly message = signal('');
+  protected readonly connectionVerified = signal(false);
   protected readonly confirm = signal<'activar'|'desactivar'|null>(null);
   protected readonly form = inject(FormBuilder).nonNullable.group({
     host: ['', Validators.required], mode: ['tls', Validators.required],
@@ -34,7 +35,7 @@ export class ConfiguracionCorreo {
   }
   private async run(task:()=>Promise<void>) {
     if (this.busy()) return;
-    this.busy.set(true); this.error.set(''); this.message.set('');
+    this.busy.set(true); this.error.set(''); this.message.set(''); this.connectionVerified.set(false);
     try { await task(); }
     catch (e) { this.error.set(e instanceof HttpErrorResponse && typeof e.error?.error === 'string'
       ? e.error.error : 'No se pudo completar la operación.'); }
@@ -58,7 +59,7 @@ export class ConfiguracionCorreo {
       const req={revision:this.state()?.revision};
       if(action==='probar'){
         await firstValueFrom(this.http.post(this.api+'/probar',req));
-        this.message.set('Conexión y autenticación verificadas. No se envió ningún correo.');
+        this.connectionVerified.set(true);
       } else {
         this.apply(await firstValueFrom(this.http.post<State>(this.api+'/'+action,req)));
         this.message.set(action==='activar' ? 'Envíos activados para los avisos nuevos.' : 'Envíos desactivados.');
