@@ -51,7 +51,7 @@ export class HistorialCompras{
  private readonly saldoCliente=signal<{id:number;saldo:SaldoVentas}|null>(null);
  readonly saldoVentas=computed(()=>{
   const resumen=this.saldoCliente();
-  return resumen?.id===this.cliente()?resumen.saldo:null;
+  return resumen && resumen.id===this.cliente() ? resumen.saldo : null;
  });
  readonly cargandoSaldoVentas=computed(()=>this.cargando());
  protected readonly catalogo=signal<Producto[]>([]);
