@@ -17,6 +17,7 @@ import { firstValueFrom } from 'rxjs';
 import { AuthService } from '../../../core/auth/auth.service';
 import { ConfirmService } from '../../../core/services/confirm.service';
 import { environment } from '../../../../environments/environment';
+import { paginate } from '../pagination/pagination';
 type Linea={id:string;documento:string|null;documentoTipo:string|null;documentoNumero:string|null;hora:string|null;observaciones:string|null;numero:string;producto:string|null;cantidad:number|null;talla:string|null;modalidad:'talla'|'a_medida'|null;estado:string|null;fecha:string|null;prevista:string|null;medida:string|null;valor:string|null;descuento:string|null;precio_unitario:string|null;pagado?:string;saldo_verificable?:number|boolean};
 type Documento={id:string;tipo:'factura'|'remision';numero:string;fecha:string;observaciones:string|null;resolucion:string|null;lineas:Linea[]};
 type PedidoConSaldo={id:string;numero:string;producto:string|null;estado:string|null;fecha:string|null;
@@ -38,6 +39,7 @@ const decimal=(n:bigint)=>String(n/100n)+'.'+String(n%100n).padStart(2,'0');
 @Component({selector:'app-historial-compras',imports:[EncabezadoHistorial,DateHolidaysDirective, CurrencyPipe,DatePipe,RouterLink,Pagination,NgTemplateOutlet,Time12Pipe,SelectWithSearch,PaymentMethodSelector],templateUrl:'./historial-compras.html',styleUrl:'./historial-compras.css'})
 export class HistorialCompras{
  readonly cliente=input.required<number>();
+ readonly pedidoSaldo=input<string|null>(null);
  protected readonly auth=inject(AuthService);
  private readonly http=inject(HttpClient);
  private readonly confirm=inject(ConfirmService);
@@ -104,10 +106,38 @@ export class HistorialCompras{
   return {bruto,rebaja,total,completo,abono,errorAbono:abono===null||completo&&abono>total, saldo:abono!==null&&abono<=total?total-abono:null};
  });
  protected readonly controlInvalido=signal('');
+ protected readonly modoHistorial=signal<'todas'|'pendientes'>('todas');
+ protected readonly paginaSaldos=signal(1);
+ protected readonly porPaginaSaldo=10;
+ protected readonly pendientes=computed(()=>this.saldoVentas()?.detalle ?? []);
+ protected readonly saldosVisibles=computed(()=>paginate(this.pendientes(),this.paginaSaldos(),this.porPaginaSaldo));
+ protected readonly cobro=signal<PedidoConSaldo|null>(null);
+ protected readonly montoCobro=signal('');
+ protected readonly metodoCobro=signal<PaymentMethod|null>(DEFAULT_PAYMENT_METHOD);
+ protected readonly guardandoCobro=signal(false);
+ protected readonly errorCobro=signal('');
+ protected readonly pendienteVerificacion=signal(false);
+ private movimiento: {pedido:string; monto:string; metodo:string; operacion:string}|null=null;
  private secuencia=0;
  private pedidoClave='';
  private consulta=0;
- constructor(){effect(()=>{const id=this.cliente();this.listado.set(null);this.paginaDocumentos.set(1);this.paginaAnteriores.set(1);this.paginaConfecciones.set(1);this.nueva.set(false);this.vincular.set(null);this.medidas.set([]);this.tomandoMedidas.set(null);this.avisoMedidas.set('');this.pedidoClave='';untracked(()=>void this.cargar(id));});}
+ constructor(){effect(()=>{const id=this.cliente();this.listado.set(null);this.paginaDocumentos.set(1);this.paginaAnteriores.set(1);this.paginaConfecciones.set(1);this.nueva.set(false);this.vincular.set(null);this.medidas.set([]);this.tomandoMedidas.set(null);this.avisoMedidas.set('');this.pedidoClave='';this.modoHistorial.set('todas');this.paginaSaldos.set(1);
+  this.cobro.set(null);this.pendienteVerificacion.set(false);this.movimiento=null;
+  untracked(()=>void this.cargar(id));});
+  effect(()=>{
+   const pedido=this.pedidoSaldo();
+   if(!pedido)return;
+   const indice=this.pendientes().findIndex(p=>p.id===pedido);
+   if(indice<0)return;
+   this.modoHistorial.set('pendientes');
+   this.paginaSaldos.set(Math.floor(indice/this.porPaginaSaldo)+1);
+   afterNextRender(()=>{
+    const fila=document.getElementById('saldo-pedido-'+pedido);
+    fila?.focus({preventScroll:true});
+    fila?.scrollIntoView({block:'center'});
+   },{injector:this.injector});
+  });
+ }
  private mensaje(e:unknown){this.error.set(e instanceof HttpErrorResponse&&typeof e.error?.error==='string'?e.error.error:'No se pudo completar la operación.');}
  protected cambiarPagina(tipo:'documentos'|'anteriores'|'confecciones',pagina:number){
   (tipo==='documentos'?this.paginaDocumentos:tipo==='confecciones'?this.paginaConfecciones:this.paginaAnteriores).set(pagina);
@@ -126,6 +156,69 @@ export class HistorialCompras{
   }catch(e){if(sec===this.consulta){this.saldoCliente.set(null);this.mensaje(e);}}finally{if(sec===this.consulta)this.cargando.set(false);}
  }
  private readonly injector=inject(Injector);
+ private readonly saldosVentas=viewChild<ElementRef<HTMLElement>>('saldosVentas');
+ verPendientes():void{
+  this.modoHistorial.set('pendientes');
+  afterNextRender(()=>this.saldosVentas()?.nativeElement.scrollIntoView({block:'start'}),{injector:this.injector});
+ }
+ protected readonly saldoPorPedido=computed(()=>new Map(this.pendientes().map(p=>[p.id,p])));
+ protected seleccionarCobro(p:PedidoConSaldo):void {
+  if(this.guardandoCobro()||this.pendienteVerificacion())return;
+  const indice=this.pendientes().findIndex(x=>x.id===p.id);
+  if(indice<0)return;
+  this.paginaSaldos.set(Math.floor(indice/this.porPaginaSaldo)+1);
+  this.modoHistorial.set('pendientes');
+  this.prepararCobro(p);
+  afterNextRender(()=>document.getElementById('saldo-pedido-'+p.id)?.scrollIntoView({block:'center'}),
+    {injector:this.injector});
+ }
+ protected puedeCobrar(p:PedidoConSaldo):boolean{
+  return this.auth.canManage('pedidos') &&
+    ['pedido','pendiente','en confección','listo','terminado','termidado','entregado'].includes(p.estado?.trim().toLowerCase()??'');
+ }
+ protected prepararCobro(p:PedidoConSaldo):void{
+  if(!this.puedeCobrar(p)||this.guardandoCobro()||this.pendienteVerificacion())return;
+  this.cobro.set(p);this.montoCobro.set(p.saldo);this.metodoCobro.set(DEFAULT_PAYMENT_METHOD);
+  this.errorCobro.set('');this.estado.set('');this.movimiento=null;
+ }
+ protected async registrarCobro():Promise<void>{
+  const p=this.cobro(), metodo=this.metodoCobro();
+  if(!p||!metodo||this.guardandoCobro()||!this.puedeCobrar(p))return;
+  const monto=centavos(this.montoCobro()), saldo=centavos(p.saldo);
+  if(monto===null||saldo===null||monto<=0n||monto>saldo){
+   this.errorCobro.set('Ingresa un monto mayor a cero y no superior al saldo del pedido.');return;
+  }
+  const cliente=this.cliente();
+  this.errorCobro.set('');this.guardandoCobro.set(true);
+  try{
+   if(!this.movimiento){
+    const aprobado=await this.confirm.ask({title:'Registrar pago del pedido #'+p.numero,
+     message:'Confirma que recibiste '+new Intl.NumberFormat('es-CO',{style:'currency',currency:'COP'}).format(Number(monto)/100)+' para este pedido. No cambia su estado de entrega.',
+     confirmLabel:'Registrar pago',tone:'warning'});
+    if(!aprobado||cliente!==this.cliente())return;
+    const tipo=String(await this.metodos.methodId(metodo));
+    this.movimiento={pedido:p.id,monto:decimal(monto),metodo:tipo,operacion:crypto.randomUUID().replaceAll('-','')};
+   }
+   const {pedido,monto:valor,metodo:tipo,operacion}=this.movimiento;
+   await firstValueFrom(this.http.post(environment.apiUrl+'/pedidos-productos/clientes/'+cliente+'/'+pedido+'/movimientos',
+    {accion:'abono',monto:valor,metodo:tipo,operacion}));
+   if(cliente!==this.cliente())return;
+   this.movimiento=null;this.cobro.set(null);this.pendienteVerificacion.set(false);
+   this.estado.set('Pago registrado para el pedido #'+p.numero+'.');
+   await this.cargar(cliente);
+   this.paginaSaldos.update(n=>Math.min(n,Math.max(1,Math.ceil(this.pendientes().length/this.porPaginaSaldo))));
+  }catch(e){
+   if(cliente!==this.cliente())return;
+   if(this.movimiento && (!(e instanceof HttpErrorResponse)||e.status===0||e.status>=500)){
+    this.pendienteVerificacion.set(true);
+    this.errorCobro.set('No se pudo confirmar el pago. Reintenta el mismo registro para evitar duplicarlo.');
+   }else{
+    this.movimiento=null;this.pendienteVerificacion.set(false);
+    this.errorCobro.set(e instanceof HttpErrorResponse && typeof e.error?.error==='string'?e.error.error:'No se pudo registrar el pago.');
+    if(e instanceof HttpErrorResponse && (e.status===400 || e.status===409)) await this.cargar(cliente);
+   }
+  }finally{this.guardandoCobro.set(false);}
+ }
  private readonly tituloVenta=viewChild<ElementRef<HTMLElement>>('tituloVenta');
 
  abrirVenta():void{
@@ -211,9 +304,9 @@ export class HistorialCompras{
  }
  protected faseConfeccion(estado:string|null){
   const e=estado?.trim().toLowerCase();
-  if(e==='listo'||e==='terminado'||e==='termidado')return 'Lista para entregar';
-  if(e==='en proceso'||e==='en taller'||e==='confeccion'||e==='confección')return 'En confección';
-  return 'Por confeccionar';
+  if(e==='listo'||e==='terminado'||e==='termidado')return 'Listo';
+  if(e==='en confección'||e==='en proceso'||e==='en taller'||e==='confeccion'||e==='confección')return 'En confección';
+  return 'Pendiente';
  }
  protected nombreDocumento(tipo:string){return tipo==='factura'?'Factura':'Remisión';}
  protected async guardar(form:HTMLFormElement){

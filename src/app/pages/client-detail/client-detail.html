@@ -95,55 +95,17 @@
               </div>
             }
           </dl>
-          @if (balance.pending > 0) {
-            <a class="balance-card__detail-link" [routerLink]="[]" queryParamsHandling="preserve" fragment="saldos-pendientes">Ver detalle de saldos</a>
-          }
+          <div class="balance-card__links">
+            @if (balance.arreglos > 0) {
+              <button type="button" class="balance-card__detail-link" (click)="verArreglosConSaldo()">Ver historial de arreglos</button>
+            }
+            @if (balance.ventas !== null && balance.ventas > 0) {
+              <button type="button" class="balance-card__detail-link" (click)="compras()?.verPendientes()">Ver ventas con saldo</button>
+            }
+          </div>
         </aside>
       </div>
     </div>
-
-    @if (arreglosConSaldo().length || pedidosConSaldo().length) {
-      <section class="card card-pad saldos-detalle" id="saldos-pendientes" aria-labelledby="saldos-titulo">
-        <h2 id="saldos-titulo" class="u-font-bold u-text-navy">Detalle de saldos pendientes</h2>
-        @if (arreglosConSaldo().length) {
-          <div class="saldos-grupo">
-            <h3>Arreglos</h3>
-            <ul>
-              @for (arreglo of arreglosConSaldo(); track arreglo.id) {
-                <li>
-                  <div>
-                    <button class="saldos-enlace" type="button" (click)="abrirArregloConSaldo(arreglo)">Arreglo #{{ arreglo.numero ?? arreglo.id }}</button>
-                    <span>{{ arreglo.description || 'Sin descripción' }}</span>
-                    <small>{{ arreglo.estadoVisible || statusLabels[arreglo.status] }}</small>
-                  </div>
-                  <strong>{{ arreglo.balance | cop }}</strong>
-                </li>
-              }
-            </ul>
-          </div>
-        }
-        @if (pedidosConSaldo().length) {
-          <div class="saldos-grupo">
-            <h3>Venta de productos</h3>
-            <ul>
-              @for (pedido of pedidosConSaldo(); track pedido.id) {
-                <li>
-                  <div>
-                    <a [routerLink]="['/clientes',client.id,'pedidos']" [queryParams]="{pedido:pedido.id}">Pedido #{{ pedido.numero }}</a>
-                    <span>{{ pedido.producto || 'Producto' }}</span>
-                    <small>{{ pedido.estado || 'Sin estado' }}
-                      @if (pedido.fecha) { · {{ pedido.fecha | date:'mediumDate':'+0000' }} }
-                      @if (pedido.documentoNumero) { · {{ pedido.documentoTipo === 'factura' ? 'Factura' : 'Remisión' }} {{ pedido.documentoNumero }} }
-                    </small>
-                  </div>
-                  <strong>{{ +pedido.saldo | cop }}</strong>
-                </li>
-              }
-            </ul>
-          </div>
-        }
-      </section>
-    }
 
     <!-- Historial de arreglos -->
     <div class="card" id="history" #historyCard>
@@ -312,7 +274,7 @@
         </div>
       }
     </div>
-    @if (access.canView('pedidos')) { <app-historial-compras #comprasCliente [cliente]="client.id" /> }
+    @if (access.canView('pedidos')) { <app-historial-compras #comprasCliente [cliente]="client.id" [pedidoSaldo]="pedidoSaldo()" /> }
   } @else if (loading()) {
     <div class="card card-pad empty-state">
       <p>Cargando cliente...</p>

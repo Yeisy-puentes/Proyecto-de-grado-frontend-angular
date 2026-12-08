@@ -307,13 +307,5 @@
 
 .payment-buttons,.repair-actions{align-items:flex-start;gap:.75rem;flex-wrap:wrap}
 
-.balance-card__detail-link { width: fit-content; margin-top: .4rem; color: var(--color-brand-blue); text-decoration: underline; font-weight: 650; }
-.saldos-detalle { scroll-margin-top: 5rem; display: grid; gap: 1rem; }
-.saldos-grupo h3 { color: var(--color-slate-700); font-weight: 650; margin-bottom: .35rem; }
-.saldos-grupo ul { list-style: none; margin: 0; padding: 0; }
-.saldos-grupo li { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: .25rem 1rem; padding: .65rem 0; border-top: 1px solid var(--color-slate-200); }
-.saldos-grupo li div { display: grid; gap: .2rem; min-width: 0; overflow-wrap: anywhere; }
-.saldos-enlace { background: none; border: 0; padding: 0; text-align: start; cursor: pointer; }
-.saldos-grupo li a, .saldos-enlace { color: var(--color-brand-blue); font-weight: 650; }
-.saldos-grupo small { color: var(--color-slate-600); }
-.saldos-grupo li strong { color: var(--color-orange-900); white-space: nowrap; font-variant-numeric: tabular-nums; }
+ .balance-card__links { display:flex; flex-wrap:wrap; gap:.2rem .85rem; margin-top:.25rem; }
+.balance-card__detail-link { background:none; border:0; padding:0; cursor:pointer; color:var(--color-brand-blue); text-decoration:underline; font-weight:650; font-size:.875rem; }

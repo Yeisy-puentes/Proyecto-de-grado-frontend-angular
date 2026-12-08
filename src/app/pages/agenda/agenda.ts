@@ -80,8 +80,8 @@ export class Agenda implements OnInit {
   protected readonly agendaStatusClass = (s: AgendaStatus | 'recordatorio') => s === 'archivado' ? 'archivado' : statusClass(s);
   protected estadoAgenda(estado: string|null): AgendaStatus | null {
     switch (estado?.trim().toLowerCase()) {
-      case 'recibido': case 'pedido': return 'pendiente';
-      case 'en proceso': return 'en_proceso';
+      case 'recibido': case 'pedido': case 'pendiente': return 'pendiente';
+      case 'en proceso': case 'en confección': return 'en_proceso';
       case 'arreglado': case 'listo': case 'terminado': case 'termidado': return 'listo';
       case 'entregado': return 'entregado';
       case 'archivado': return 'archivado';

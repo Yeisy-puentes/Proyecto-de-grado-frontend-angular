@@ -23,3 +23,9 @@
 .venta-resumen__saldo{background:#edf4ff;color:var(--color-brand-blue);border-radius:.45rem;padding:.35rem .5rem}
 .venta-abono input[aria-invalid=true],.venta-importes input[aria-invalid=true]{border-color:var(--color-red-600)}
 .venta-cobro-historial{display:flex;flex-wrap:wrap;gap:.65rem 1.15rem;color:var(--color-slate-700)}
+
+.ventas-filtros { scroll-margin-top:5rem; }
+.ventas-filtros button[aria-pressed=true] { background:#1e3a8a; color:white; border-color:#1e3a8a; }
+.venta-pendiente:focus { outline:2px solid #2563eb; outline-offset:2px; }
+.venta-saldo { color:var(--color-orange-900); }
+.venta-pendiente fieldset { border:0; padding:0; min-width:0; }

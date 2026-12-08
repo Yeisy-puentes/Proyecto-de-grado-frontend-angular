@@ -40,14 +40,14 @@ export class Pedidos {
  protected readonly medidas=signal<{id:string;fecha:string|null}[]>([]);
  protected readonly pageSize=PAGE_SIZE;
  protected readonly pagina=this.id?signal(1):urlPage('pagina');
- protected readonly estadoFiltro=this.id?signal(''):urlParam('estado','',['','Pedido','Listo','Entregado','Archivado','Dado de baja']);
+ protected readonly estadoFiltro=this.id?signal(''):urlParam('estado','',['','Pendiente','En confección','Listo','Entregado','Archivado','Dado de baja']);
  protected readonly consulta=this.id?signal(''):urlParam('buscar','');
  protected readonly fechaFiltro=this.id?signal(''):urlParam('fecha','');
  protected readonly total=signal(0);
  protected readonly conteos=signal<{estado:string;cantidad:number}[]>([]);
  protected readonly opcionesEstado=computed(()=>[
   {value:'',label:'Todos',count:this.conteos().reduce((n,x)=>n+Number(x.cantidad),0)},
-  ...['Pedido','Listo','Entregado','Archivado','Dado de baja'].map(value=>({value,label:value,count:Number(this.conteos().find(x=>x.estado===value)?.cantidad??0)}))
+  ...['Pendiente','En confección','Listo','Entregado','Archivado','Dado de baja'].map(value=>({value,label:value,count:Number(this.conteos().find(x=>x.estado===value)?.cantidad??0)}))
  ]);
  protected readonly pedidoAbierto=signal<string|null>(null);
  protected readonly nuevoPedidoAbierto=signal(false);
@@ -60,7 +60,8 @@ export class Pedidos {
 
  protected estiloEstado(estado:string):RepairStatus|null{
   switch(estado){
-   case 'Pedido': return 'pendiente';
+   case 'Pendiente': return 'pendiente';
+   case 'En confección': return 'en_proceso';
    case 'Listo': return 'listo';
    case 'Entregado': return 'entregado';
    case 'Dado de baja': return 'dado_de_baja';
@@ -68,8 +69,9 @@ export class Pedidos {
   }
  }
  protected puedeCambiarEstado(p:Pedido):boolean{
-  return this.auth.canManage('pedidos')&&(p.estado==='Pedido'||p.estado==='Listo'&&p.saldo!==null);
+  return this.auth.canManage('pedidos')&&(this.puedeMarcarListo(p)||p.estado==='Listo'&&p.saldo!==null);
  }
+ protected puedeMarcarListo(p:Pedido):boolean{return ['Pendiente','En confección'].includes(p.estado);}
  protected abrirMenuEstado(p:Pedido,event:MouseEvent):void{
   event.stopPropagation();
   if(this.menuEstado()?.pedido.id===p.id){this.cerrarMenuEstado(true);return;}
@@ -95,16 +97,19 @@ export class Pedidos {
   const actual=botones.indexOf(document.activeElement as HTMLButtonElement);
   if(botones.length)botones[event.key==='Home'?0:event.key==='End'?botones.length-1:(actual+(event.key==='ArrowDown'?1:-1)+botones.length)%botones.length]?.focus();
  }
- protected async elegirEstadoFila(p:Pedido,accion:'listo'|'entrega'):Promise<void>{
+ protected async elegirEstadoFila(p:Pedido,accion:'confeccion'|'listo'|'entrega'):Promise<void>{
   this.cerrarMenuEstado(true);
   if(!this.puedeCambiarEstado(p)||this.guardando())return;
   if(accion==='entrega'){
-   if(p.saldo!==null)this.abrirMovimientoFila(p,'entrega');
+   if(p.estado==='Listo' && p.saldo!==null)this.abrirMovimientoFila(p,'entrega');
    return;
   }
-  if(p.estado!=='Pedido')return;
-  if(!await this.confirmar.ask({title:'Marcar pedido como listo',message:'El pedido quedará listo para recoger. No se registrará ningún pago ni se marcará como entregado.',confirmLabel:'Marcar como listo',tone:'warning'}))return;
-  this.enviarMovimiento(p,'listo','0','',null);
+  if(accion==='confeccion' && p.estado!=='Pendiente')return;
+  if(accion==='listo' && (!this.puedeMarcarListo(p) || !await this.confirmarListo()))return;
+  this.enviarMovimiento(p,accion,'0','',null);
+ }
+ private confirmarListo(){
+  return this.confirmar.ask({title:'Marcar pedido como listo',message:'El pedido quedará listo para recoger y se notificará al correo del cliente si está registrado y los envíos están activos.',confirmLabel:'Marcar como listo',tone:'warning'});
  }
  protected abrirMovimientoFila(p:Pedido,accion:'abono'|'entrega'):void{
   this.elegirAccion(p,accion);
@@ -147,8 +152,9 @@ export class Pedidos {
  protected opcionesMovimiento(p:Pedido){
   return [
    ...((this.saldo(p)??0)>0?[{value:'abono',label:'Registrar abono'}]:[]),
-   ...(p.estado==='Pedido'?[{value:'listo',label:'Marcar como listo'}]:[]),
-   ...(p.estado!=='Entregado'&&p.saldo!==null?[{value:'entrega',label:'Registrar entrega'}]:[])
+   ...(p.estado==='Pendiente'?[{value:'confeccion',label:'Pasar a confección'}]:[]),
+   ...(this.puedeMarcarListo(p)?[{value:'listo',label:'Marcar como listo'}]:[]),
+   ...(p.estado==='Listo'&&p.saldo!==null?[{value:'entrega',label:'Registrar entrega'}]:[])
   ];
  }
  protected borradorMovimiento(p:Pedido){
@@ -160,13 +166,14 @@ export class Pedidos {
   this.movimientos.update(m=>({...m,[p.id]:{...actual,...cambio}}));
  }
  protected tituloMovimiento(accion:string){
-  return accion==='listo'?'Marcar como listo':accion==='entrega'?'Registrar entrega':'Registrar abono';
+  return accion==='confeccion'?'Pasar a confección':accion==='listo'?'Marcar como listo':accion==='entrega'?'Registrar entrega':'Registrar abono';
  }
  protected readonly pedidos=signal<Pedido[]>([]);
  protected readonly siguiente=signal<string|null>(null);
  protected readonly error=signal('');
  protected readonly errorCarga=signal(false);
  protected readonly estado=signal('');
+ protected readonly avisoCorreo=signal('');
  protected readonly cargando=signal(false);
  protected readonly guardando=signal(false);
  protected readonly producto=signal<Producto|null>(null);
@@ -188,7 +195,7 @@ export class Pedidos {
   });
  }
  protected aMedida(p:Pedido){return p.modalidad==='a_medida'||/^sobre medidas?$/i.test(p.talla?.trim()||'');}
- protected puedeMover(p:Pedido){return p.estado==='Pedido'||p.estado==='Listo'&&p.saldo!==null||p.estado==='Entregado'&&(this.saldo(p)??0)>0;}
+ protected puedeMover(p:Pedido){return this.puedeMarcarListo(p)||p.estado==='Listo'&&p.saldo!==null||p.estado==='Entregado'&&(this.saldo(p)??0)>0;}
  protected async buscarClientes(term:string){
   const seq=++this.clientSearch;
   this.coincidencias.set([]);this.mensajeClientes.set('');
@@ -220,12 +227,14 @@ export class Pedidos {
  }
  private enviar(url:string,form:HTMLFormElement|null,data:object,msg:string,alGuardar?:()=>void){
   if(this.guardando())return;
-  this.error.set('');this.estado.set('');
-  const operacion=this.claves.get(url)||Array.from(crypto.getRandomValues(new Uint8Array(16)),b=>b.toString(16).padStart(2,'0')).join('');
-  this.claves.set(url,operacion);this.guardando.set(true);
-  this.http.post(url,{...data,operacion}).subscribe({
-   next:()=>{this.claves.delete(url);form?.reset();alGuardar?.();if(url===this.endpoint){this.producto.set(null);this.modalidad.set('talla');}this.guardando.set(false);this.estado.set(msg);this.cargar();},
-   error:(e:HttpErrorResponse)=>{this.guardando.set(false);if(e.status>=400&&e.status<500)this.claves.delete(url);this.error.set(typeof e.error?.error==='string'?e.error.error:'No se pudo confirmar. Revisa el pedido antes de repetir.');}
+  this.error.set('');this.estado.set('');this.avisoCorreo.set('');
+  const clave=url+JSON.stringify(data);
+  const operacion=this.claves.get(clave)||Array.from(crypto.getRandomValues(new Uint8Array(16)),b=>b.toString(16).padStart(2,'0')).join('');
+  this.claves.set(clave,operacion);this.guardando.set(true);
+  this.http.post<{notificacion?:{enviado:boolean;motivo?:string}}>(url,{...data,operacion}).subscribe({
+   next:r=>{this.claves.delete(clave);form?.reset();alGuardar?.();if(url===this.endpoint){this.producto.set(null);this.modalidad.set('talla');}this.guardando.set(false);this.estado.set(msg+(r.notificacion?.enviado?' Correo enviado al cliente.':''));
+    this.avisoCorreo.set(r.notificacion?.enviado===false?r.notificacion.motivo??'No se pudo enviar el correo.':'');this.cargar();},
+   error:(e:HttpErrorResponse)=>{this.guardando.set(false);if(e.status>=400&&e.status<500)this.claves.delete(clave);this.error.set(typeof e.error?.error==='string'?e.error.error:'No se pudo confirmar. Revisa el pedido antes de repetir.');}
   });
  }
  protected guardar(form:HTMLFormElement){
@@ -236,7 +245,8 @@ export class Pedidos {
   if(this.guardando())return;
   const {accion,metodo,monto:valor}=this.borradorMovimiento(pedido);
   if(!accion)return;
-  const monto=accion==='listo'?'0':valor||'0';
+  if(accion==='listo'&&!await this.confirmarListo())return;
+  const monto=['listo','confeccion'].includes(accion)?'0':valor||'0';
   if(Number(monto)>0&&!metodo){
    this.error.set('Selecciona el método de pago.');
    form.querySelector<HTMLElement>('.movimiento-metodos button:not(:disabled)')?.focus();
@@ -252,7 +262,7 @@ export class Pedidos {
 
  private enviarMovimiento(pedido:Pedido,accion:string,monto:string,metodo:string,form:HTMLFormElement|null):void{
   this.enviar(this.base+'/clientes/'+pedido.cliente_id+'/'+pedido.id+'/movimientos',form,
-   {accion,monto,metodo:Number(monto)>0?metodo:undefined},accion==='listo'?'Pedido marcado como listo.':'Pedido actualizado.',
+   {accion,monto,metodo:Number(monto)>0?metodo:undefined},accion==='listo'?'Pedido marcado como listo.':accion==='confeccion'?'Pedido en confección.':'Pedido actualizado.',
    ()=>this.movimientos.update(m=>{const copia={...m};delete copia[pedido.id];return copia;}));
  }
 }

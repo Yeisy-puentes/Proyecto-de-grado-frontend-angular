@@ -1,0 +1,55 @@
+<div class="card card-pad cobrar" aria-labelledby="cobrar-titulo">
+  <header>
+    <h2 id="cobrar-titulo">Por cobrar</h2>
+    <p>Saldos pendientes de todos los períodos.</p>
+  </header>
+  <div class="cobrar-filtros">
+    <div class="cobrar-tipos" role="group" aria-label="Tipo de trabajo">
+      @for(tipo of tipos; track tipo.id) {
+        <button type="button" class="btn btn--outline btn--sm" [attr.aria-pressed]="this.tipo()===tipo.id" (click)="this.tipo.set(tipo.id)">{{tipo.label}}</button>
+      }
+    </div>
+    <label class="cobrar-estado">Clasificación
+      <select class="input" [value]="vista()" (change)="vista.set($any($event.target).value)">
+        <option value="todos">Todos</option><option value="saldo">Saldo registrado</option><option value="revisar">Por revisar</option>
+      </select>
+    </label>
+    <form class="cobrar-buscador" (submit)="$event.preventDefault(); buscar($event)">
+      <input class="input" aria-label="Buscar por cliente, número o descripción" name="q" maxlength="100" [value]="q()" placeholder="Cliente, número o descripción" />
+      <button type="submit" class="btn btn--primary btn--sm">Buscar</button>
+      @if(q()){ <button type="button" class="btn btn--outline btn--sm" (click)="q.set('')">Limpiar</button> }
+    </form>
+  </div>
+  @if(cargando()){ <p role="status">Cargando los saldos…</p> }
+  @else if(error()){ <p role="alert">No se pudieron consultar los saldos.</p><button type="button" class="btn btn--outline btn--sm" (click)="cargar()">Reintentar</button> }
+  @else if(datos();as d) {
+    <dl class="cobrar-totales">
+      <div><dt>Saldo del listado</dt><dd>{{ d.resumen.total | currency:'COP':'$':'1.0-2' }}</dd></div>
+      <div><dt>Arreglos</dt><dd>{{ d.resumen.arreglos }}</dd></div>
+      <div><dt>Pedidos</dt><dd>{{ d.resumen.pedidos }}</dd></div>
+      <div><dt>Por revisar (incluido en el saldo)</dt><dd>{{ d.resumen.totalRevisar | currency:'COP':'$':'1.0-2' }}</dd></div>
+    </dl>
+    @if(d.resumen.revisar){ <p class="cobrar-nota">Verifica los registros marcados «Por revisar» antes de cobrar.</p> }
+    @if(d.items.length) {
+      <ul class="cobrar-lista">
+        @for(fila of d.items;track fila.tipo+':'+fila.id){
+          <li>
+            <div>
+              <strong>{{ fila.tipo==='arreglo' ? 'Arreglo' : 'Pedido' }} #{{ fila.numero }} · {{ fila.cliente }}</strong>
+              <span>{{ fila.detalle || 'Sin descripción' }}</span>
+              <small>{{ fila.estado || 'Sin estado' }} @if(fila.fecha){ · {{ fila.fecha | date:'d MMM y':'+0000' }} }</small>
+              @if(fila.revisar){<span class="cobrar-revisar">Por revisar</span>}
+            </div>
+            <div class="cobrar-importe">
+              <strong>{{ fila.saldo | currency:'COP':'$':'1.0-2' }}</strong>
+              @if(puedeAbrir(fila)){
+                <a class="btn btn--outline btn--sm" [routerLink]="['/clientes',fila.clienteId]" [queryParams]="fila.tipo==='arreglo' ? {arreglo:fila.id} : {saldo:'pedido-'+fila.id}" [fragment]="fila.tipo==='arreglo' ? 'history' : 'compras-cliente'">Ver saldo</a>
+              }
+            </div>
+          </li>
+        }
+      </ul>
+      <app-pagination [total]="d.resumen.cantidad" [pageSize]="d.pageSize" [(page)]="pagina" />
+    } @else { <p>No hay saldos con estos filtros.</p> }
+  }
+</div>

@@ -2,6 +2,7 @@ import { DateHolidaysDirective } from '../../shared/components/date-picker-dialo
 import { CurrencyPipe, DatePipe, NgTemplateOutlet, formatDate } from '@angular/common';
 import { Component, DestroyRef, OnInit, Signal, computed, inject, linkedSignal, signal, untracked } from '@angular/core';
 import { ActivatedRoute } from '@angular/router';
+import { PorCobrar } from './por-cobrar';
 import {
   ApiConteoEstado,
   ApiReporteArreglos,
@@ -35,6 +36,7 @@ import { SearchBox } from '../../shared/components/search-box/search-box';
 import { SelectDropdown } from '../../shared/components/select-dropdown/select-dropdown';
 import { CopCurrencyPipe } from '../../shared/pipes/cop-currency.pipe';
 
+type CategoriaInforme = 'ajustes' | 'productos' | 'por-cobrar';
 type ReportTab = 'summary' | 'income' | 'repairs' | 'clients';
 
 /** Registros por página en las tablas de informes. */
@@ -189,7 +191,7 @@ function periodFullLabel(key: string, grouping: ReportGrouping): string {
 
 @Component({
   selector: 'app-reports',
-  imports: [DateHolidaysDirective, CurrencyPipe, DatePipe, NgTemplateOutlet, CopCurrencyPipe, LineChart, BarChart, HBarChart, DonutChart, Pagination, SearchBox, SelectDropdown],
+  imports: [DateHolidaysDirective, CurrencyPipe, DatePipe, NgTemplateOutlet, CopCurrencyPipe, LineChart, BarChart, HBarChart, DonutChart, Pagination, SearchBox, SelectDropdown, PorCobrar],
   templateUrl: './reports.html',
   styleUrl: './reports.css',
 })
@@ -211,13 +213,14 @@ export class Reports implements OnInit {
     { value: 'clients', label: 'Clientes' },
   ];
 
-  protected readonly categoria = urlParam<'ajustes' | 'productos'>('categoria', 'ajustes', ['ajustes', 'productos']);
+  protected readonly categoria = urlParam<CategoriaInforme>('categoria', 'ajustes', ['ajustes', 'productos', 'por-cobrar']);
   protected readonly categoriasInforme = [
     { value: 'ajustes', label: 'Ajustes' },
     { value: 'productos', label: 'Ventas de productos' },
+    { value: 'por-cobrar', label: 'Por cobrar' },
   ] as const;
 
-  protected cambiarCategoria(categoria: 'ajustes' | 'productos'): void {
+  protected cambiarCategoria(categoria: CategoriaInforme): void {
     if (categoria === this.categoria()) return;
     this.categoria.set(categoria);
     void this.loadReports();
@@ -227,8 +230,10 @@ export class Reports implements OnInit {
     const keys = ['ArrowLeft', 'ArrowRight', 'Home', 'End'];
     if (!keys.includes(event.key)) return;
     event.preventDefault();
-    const destino = event.key === 'Home' ? 'ajustes' : event.key === 'End' ? 'productos' :
-      this.categoria() === 'ajustes' ? 'productos' : 'ajustes';
+    const areas = this.categoriasInforme;
+    const actual = areas.findIndex(a=>a.value===this.categoria());
+    const destino = areas[event.key==='Home' ? 0 : event.key==='End' ? areas.length-1 :
+      (actual + (event.key==='ArrowRight' ? 1 : -1) + areas.length) % areas.length].value;
     this.cambiarCategoria(destino);
     (event.currentTarget as HTMLElement).querySelector<HTMLElement>('#report-tab-' + destino)?.focus();
   }
@@ -303,6 +308,7 @@ export class Reports implements OnInit {
 
   private async loadReports(): Promise<void> {
     const req = ++this.requestId;
+    if (this.categoria()==='por-cobrar') { this.loading.set(false); return; }
     const esProductos = this.categoria() === 'productos';
     if (esProductos) { this.productos.set(null); this.errorProductos.set(''); }
     const range = { desde: this.dateFrom(), hasta: this.dateTo(), agrupar: this.grouping() };

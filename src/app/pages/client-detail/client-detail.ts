@@ -10,7 +10,7 @@ import { DatePipe, Location } from '@angular/common';
 import { afterNextRender, Component, ElementRef, Injector, OnInit, computed, inject, input, signal, viewChild } from '@angular/core';
 import { ActivatedRoute, Router } from '@angular/router';
 import { Client, ClientFormData } from '../../core/models/client.model';
-import { DEFAULT_PAYMENT_METHOD, PAYMENT_METHODS, STATUS_LABELS, Payment, PaymentMethod, Repair, RepairStatus } from '../../core/models/repair.model';
+import { DEFAULT_PAYMENT_METHOD, PAYMENT_METHODS, Payment, PaymentMethod, Repair, RepairStatus } from '../../core/models/repair.model';
 import { ClientService } from '../../core/services/client.service';
 import { ConfirmService } from '../../core/services/confirm.service';
 import { PaymentService } from '../../core/services/payment.service';
@@ -59,10 +59,10 @@ export class ClientDetail implements OnInit {
   /** ?arreglo=ID (viene de "Entregar" en Arreglos): ese arreglo se abre al cargar. */
   readonly arreglo = input<string>();
   readonly venta = input<string>();
+  readonly saldo = input<string>();
   protected readonly compras = viewChild<HistorialCompras>('comprasCliente');
   private readonly injector = inject(Injector);
 
-  protected readonly statusLabels = STATUS_LABELS;
   protected readonly fromDateKey = fromDateKey;
   protected readonly loading = signal(true);
   protected readonly client = signal<Client | null>(null);
@@ -143,18 +143,18 @@ export class ClientDetail implements OnInit {
   // ---------- Saldo pendiente ----------
   protected readonly arreglosConSaldo = computed(() =>
     this.clientRepairs().filter(r => r.saldoConocido && r.balance > 0));
-  protected abrirArregloConSaldo(arreglo: Repair): void {
-    this.searchId.set('');
+  protected readonly pedidoSaldo = computed(() => /^pedido-\d+$/.test(this.saldo() ?? '')
+    ? this.saldo()!.slice('pedido-'.length) : null);
+  protected verArreglosConSaldo(): void {
     this.statusFilter.set('all');
+    this.searchId.set('');
     this.dateFrom.set('');
     this.dateTo.set('');
-    this.showPageOf(arreglo);
-    this.expand(arreglo);
-    afterNextRender(() => document.getElementById(`repair-${arreglo.id}`)?.scrollIntoView({ block: 'start' }),
-      { injector: this.injector });
+    const arreglo=this.arreglosConSaldo()[0];
+    if(arreglo){this.showPageOf(arreglo);this.expand(arreglo);}
+    afterNextRender(()=>document.getElementById(arreglo ? 'repair-'+arreglo.id : 'history')?.scrollIntoView({block:'start'}),
+      {injector:this.injector});
   }
-  protected readonly pedidosConSaldo = computed(() => this.access.canView('pedidos')
-    ? (this.compras()?.saldoVentas()?.detalle ?? []) : []);
   protected readonly stats = computed(() => {
     const repairs = this.clientRepairs();
     const arreglosConSaldo = this.arreglosConSaldo();

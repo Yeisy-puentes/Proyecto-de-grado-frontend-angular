@@ -110,6 +110,49 @@
    <div class="actions"><button type="button" class="btn btn--outline" (click)="agregar()" [disabled]="borrador().length>=30">+ Agregar producto</button><button type="button" class="btn btn--ghost" (click)="nueva.set(false); cerrarMedidas()" [disabled]="ocupado() || guardandoMedidas()">Cancelar</button><button type="submit" class="btn btn--primary" [disabled]="ocupado() || tomandoMedidas()!==null || cifras.errorAbono">Guardar venta</button></div>
   </form>
  }
+ <div #saldosVentas class="actions ventas-filtros" role="group" aria-label="Vista del historial de ventas">
+  <button type="button" class="btn btn--outline btn--sm" [disabled]="guardandoCobro()||pendienteVerificacion()" [attr.aria-pressed]="modoHistorial()==='todas'" (click)="modoHistorial.set('todas')">Todas las ventas</button>
+  <button type="button" class="btn btn--outline btn--sm" [disabled]="guardandoCobro()||pendienteVerificacion()" [attr.aria-pressed]="modoHistorial()==='pendientes'" (click)="modoHistorial.set('pendientes')">Con saldo pendiente ({{pendientes().length}})</button>
+ </div>
+ @if(modoHistorial()==='pendientes'){
+  @for(p of saldosVisibles();track p.id){
+   <article class="item stack venta-pendiente" [id]="'saldo-pedido-'+p.id" tabindex="-1">
+    <div class="head">
+     <div><h4 class="u-font-bold">Pedido #{{p.numero}} · {{p.producto || 'Producto'}}</h4>
+      <p class="u-text-sm u-text-muted">{{p.estado || 'Sin estado'}} @if(p.fecha){ · {{p.fecha|date:'mediumDate':'+0000'}} }
+       @if(p.documentoTipo && p.documentoNumero){ · {{nombreDocumento(p.documentoTipo)}} {{p.documentoNumero}} }
+      </p>
+     </div>
+     <strong class="venta-saldo">Saldo {{p.saldo|currency:'COP':'$':'1.0-2'}}</strong>
+    </div>
+    <div class="actions">
+     <a class="btn btn--outline btn--sm" [routerLink]="['/clientes',cliente(),'pedidos']" [queryParams]="{pedido:p.id}">Ver pedido y pagos</a>
+     @if(puedeCobrar(p)){
+      <button type="button" class="btn btn--primary btn--sm" [disabled]="guardandoCobro()||pendienteVerificacion()" (click)="prepararCobro(p)">Registrar pago</button>
+     }
+    </div>
+    @if(cobro()?.id===p.id){
+     <form class="inline-form stack" (submit)="$event.preventDefault(); registrarCobro()">
+      <label class="field">Valor recibido
+       <input class="input" inputmode="decimal" [value]="montoCobro()" (input)="montoCobro.set($any($event.target).value)"
+        [readOnly]="guardandoCobro()||pendienteVerificacion()" required />
+      </label>
+      <fieldset [disabled]="guardandoCobro()||pendienteVerificacion()">
+       <legend>Método de pago</legend><app-payment-method-selector [(value)]="metodoCobro" />
+      </fieldset>
+      @if(errorCobro()){ <p role="alert" class="warn">{{errorCobro()}}</p> }
+      <div class="actions">
+       @if(!pendienteVerificacion()){ <button type="button" class="btn btn--outline btn--sm" [disabled]="guardandoCobro()" (click)="cobro.set(null)">Cancelar</button> }
+       <button type="submit" class="btn btn--primary btn--sm" [disabled]="guardandoCobro()">{{guardandoCobro()?'Registrando…':pendienteVerificacion()?'Reintentar registro':'Guardar pago'}}</button>
+      </div>
+     </form>
+    }
+   </article>
+  } @empty { <p class="empty">{{cargando()?'Consultando ventas…':'No hay pedidos con saldo pendiente.'}}</p> }
+  @if(pendientes().length>porPaginaSaldo){
+   <app-pagination [total]="pendientes().length" [pageSize]="porPaginaSaldo" [(page)]="paginaSaldos" [scrollAnchor]="saldosVentas" />
+  }
+ } @else {
  @if(listado()?.totalConfecciones){
   <section class="stack" #listaConfecciones aria-labelledby="compras-confecciones">
    <header class="head"><h4 class="u-font-bold u-text-navy" id="compras-confecciones">Confecciones pendientes de entrega</h4><span class="u-text-sm u-text-muted">{{listado()?.totalConfecciones}} en total</span></header>
@@ -126,6 +169,10 @@
       <span class="u-text-sm u-text-muted">{{p.documentoNumero && p.documentoTipo ? nombreDocumento(p.documentoTipo)+' '+p.documentoNumero : 'Sin factura o remisión asociada'}}</span>
       <div class="actions">
        <a class="btn btn--navy btn--sm" [routerLink]="['/clientes',cliente(),'pedidos']" [queryParams]="{pedido:p.id}">Ver pedido y pagos</a>
+       @if(saldoPorPedido().get(p.id);as saldo){ @if(puedeCobrar(saldo)){
+        <button type="button" class="btn btn--primary btn--sm" (click)="seleccionarCobro(saldo)">Registrar pago</button>
+       } }
+
        @if(auth.canManage('pedidos') && !p.documento){<button class="btn btn--outline btn--sm" type="button" (click)="iniciarVinculo(p.id)">Asociar documento</button>}
       </div>
      </div>
@@ -151,7 +198,12 @@
      @if(p.precio_unitario!==null){<p class="u-text-sm u-text-muted">Unitario {{p.precio_unitario | currency:'COP':'$':'1.0-2'}} @if(+(p.descuento || 0)>0){ · Descuento {{p.descuento | currency:'COP':'$':'1.0-2'}} }</p>}
      @if(p.medida){<p class="u-text-sm"><a [routerLink]="['/clientes',cliente(),'medidas']">Medidas #{{p.medida}}</a> · Prevista {{p.prevista|date:'mediumDate':'+0000'}}</p>}
      @if(p.observaciones && (p.medida || p.modalidad==='a_medida')){<p class="confeccion-nota u-text-sm"><strong>Observaciones de confección:</strong> {{p.observaciones}}</p>}</div>
-     <a class="btn btn--outline btn--sm" [routerLink]="['/clientes',cliente(),'pedidos']" [queryParams]="{pedido:p.id}">Ver pedido y pagos</a></div>
+     <div class="actions">
+      <a class="btn btn--outline btn--sm" [routerLink]="['/clientes',cliente(),'pedidos']" [queryParams]="{pedido:p.id}">Ver pedido y pagos</a>
+      @if(saldoPorPedido().get(p.id);as saldo){ @if(puedeCobrar(saldo)){
+       <button type="button" class="btn btn--primary btn--sm" (click)="seleccionarCobro(saldo)">Registrar pago</button>
+      } }
+     </div></div>
    }
   </article>
  }@empty{<p class="empty">{{cargando()?'Consultando compras…':(listado()?.totalConfecciones ? 'Las confecciones de arriba pueden estar pendientes de asociar a una factura o remisión.' : 'Aún no hay ventas vinculadas a una factura o remisión.')}}</p>}
@@ -172,6 +224,7 @@
     <app-pagination [total]="listado()?.totalAnteriores ?? 0" [page]="paginaAnteriores()" (pageChange)="cambiarPagina('anteriores',$event)" [scrollAnchor]="sinDocumento" />
    }
   </details>
+ }
  }
 </section>
 <ng-template #formAsociar let-pedido>

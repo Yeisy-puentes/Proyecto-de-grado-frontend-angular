@@ -25,6 +25,9 @@
     }
   </div>
 
+  @if (acceso.canView('informes')) {
+    <div><a class="btn btn--outline btn--sm" routerLink="/informes" [queryParams]="{categoria:'por-cobrar'}">Ver saldos por cobrar</a></div>
+  }
   @if (verPedidos()) {
     <div class="dash-filtros" role="group" aria-label="Tipo de entrega">
       <button type="button" class="btn btn--outline btn--sm" [attr.aria-pressed]="tipo()==='todos'" (click)="selectType('todos')">Todos</button>
