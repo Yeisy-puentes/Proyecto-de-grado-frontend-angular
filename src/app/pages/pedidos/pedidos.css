@@ -98,3 +98,22 @@
 .gestion-pedidos-tabla .btn-pay.is-debt{color:var(--color-red-600)}
 .gestion-pedidos-tabla .row-actions{justify-content:flex-end}
 .status-menu__item:focus-visible,.status-trigger:focus-visible{outline:2px solid var(--color-brand-blue);outline-offset:1px}
+
+/* Panel de detalle: misma jerarquía y posición de acciones que Arreglos. */
+.pedido-fila-detalle { cursor: pointer; }
+.pedido-lateral-fondo { position:fixed; inset:0; background:#0f172a44; z-index:80; }
+.pedido-lateral { position:fixed; inset:0 0 0 auto; z-index:81; width:min(100%, 29rem); display:flex; flex-direction:column;
+  background:var(--color-white); box-shadow:-16px 0 42px #0f172a20; }
+.pedido-lateral-cabecera,.pedido-lateral-pie { display:flex; align-items:center; gap:var(--space-3); padding:var(--space-4) var(--space-6); }
+.pedido-lateral-cabecera { justify-content:space-between; border-bottom:1px solid var(--color-slate-100); }
+.pedido-lateral-cabecera h3 { font-size:1.35rem; margin-bottom:.25rem; }
+.pedido-lateral-cuerpo { flex:1; min-height:0; overflow:auto; overscroll-behavior:contain; padding:var(--space-5) var(--space-6); }
+.pedido-lateral-pie { flex-wrap:wrap; border-top:1px solid var(--color-slate-100); }
+.pedido-lateral-titulo { color:var(--color-slate-500); font-size:var(--font-size-xs); font-weight:600; text-transform:uppercase; letter-spacing:.06em; }
+.pedido-lateral-cliente { display:flex; align-items:center; gap:.75rem; padding:.75rem; color:var(--color-slate-800);
+  border:1px solid var(--color-slate-200); border-radius:var(--radius-lg); }
+.pedido-lateral-cliente:hover { background:var(--color-blue-50); }
+.pedido-lateral-avatar { display:grid; place-items:center; width:2.65rem; height:2.65rem; flex:none; border-radius:50%;
+  background:var(--color-blue-100); color:var(--color-brand-blue); font-weight:700; }
+.pedido-lateral-flecha { margin-left:auto; color:var(--color-slate-400); }
+.pedido-lateral-ficha { padding:.75rem; background:var(--color-slate-50); border-radius:var(--radius-lg); }

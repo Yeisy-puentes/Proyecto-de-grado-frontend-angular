@@ -1,3 +1,4 @@
+import { puedeRegistrarPagosMasivos } from '../../core/auth/pagos-masivos';
 import { Component, computed, inject, signal } from '@angular/core';
 import { RouterLink, RouterLinkActive } from '@angular/router';
 import { AuthService } from '../../core/auth/auth.service';
@@ -35,7 +36,7 @@ export class Sidebar {
 
   protected readonly navItems = computed<NavItem[]>(() => {
     const pages = this.baseNav.filter(item => this.auth.canView(item.screen ?? item.path.slice(1)));
-    return this.auth.user()?.nombre_rol === 'Superadministrador' || this.auth.canView('series-documentos')
+    return puedeRegistrarPagosMasivos(this.auth.user()?.nombre_rol) || this.auth.canView('series-documentos')
       ? [...pages, { path: '/configuracion', label: 'Configuración', icon: 'settings' }] : pages;
   });
 

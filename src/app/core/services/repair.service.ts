@@ -1,3 +1,4 @@
+import { Pagina } from '../models/paginacion.model';
 import { AuthService } from '../auth/auth.service';
 import { HttpClient } from '@angular/common/http';
 import { Injectable, inject, signal } from '@angular/core';
@@ -7,6 +8,8 @@ import { ApiArreglo, ApiArregloInput } from '../models/api.model';
 import { PaymentMethod, Repair, RepairFormData, RepairStatus, mapRepair } from '../models/repair.model';
 import { todayKey } from '../utils/date.utils';
 import { CatalogService } from './catalog.service';
+
+export type ResumenArreglos = { total: number; cantidad: number; pendiente: number | string; porConciliar: number };
 
 export interface EmailNotification {
   enviado: boolean;
@@ -24,6 +27,7 @@ export class RepairService {
   private readonly repairsState = signal<Repair[]>([]);
   readonly repairs = this.repairsState.asReadonly();
   readonly loading = signal(false);
+  readonly cambios = signal(0);
   private readonly notificacionesState = signal<Repair[]>([]);
   readonly notificaciones = this.notificacionesState.asReadonly();
   async cargarNotificaciones(): Promise<void> {
@@ -45,6 +49,11 @@ export class RepairService {
     } finally {
       this.loading.set(false);
     }
+  }
+
+  async consultarPagina(params: Record<string,string|number>): Promise<Pagina<Repair> & {conteos:Record<string,number>; resumen?:ResumenArreglos}> {
+    const r=await firstValueFrom(this.http.get<Pagina<ApiArreglo> & {conteos:Record<string,number>; resumen?:ResumenArreglos}>(this.url,{params}));
+    return {...r,items:r.items.map(mapRepair)};
   }
 
   /** Vuelve a pedir un arreglo (p. ej. después de registrar un pago cambia su saldo). */
@@ -70,7 +79,7 @@ export class RepairService {
 
   /** Actualiza el arreglo. Si pasa a "Listo" el backend envía un correo y lo informa en la respuesta. */
   async update(id: number, data: RepairFormData): Promise<{ repair: Repair; email: EmailNotification | null }> {
-    const body = await this.toApi(data);
+    const { valor: _precio, ...body } = await this.toApi(data);
     const res = await firstValueFrom(this.http.put<ApiArreglo>(`${this.url}/${id}`, body));
     const repair = mapRepair(res);
     this.upsert(repair);
@@ -96,6 +105,7 @@ export class RepairService {
   async delete(id: number): Promise<void> {
     await firstValueFrom(this.http.delete<void>(`${this.url}/${id}`));
     this.repairsState.update((list) => list.filter((r) => r.id !== id));
+    this.cambios.update(x=>x+1);
     this.notificacionesState.update(list=>list.filter(r=>r.id!==id));
   }
 
@@ -116,11 +126,13 @@ export class RepairService {
   }
 
   reflejarBaja(id:number): void {
+    this.cambios.update(x=>x+1);
     this.notificacionesState.update(list=>list.filter(r=>r.id!==id));
     this.repairsState.update(list=>list.map(r=>r.id===id?{...r,status:'dado_de_baja',estadoVisible:null}:r));
   }
 
   private upsert(repair: Repair): void {
+    this.cambios.update(x=>x+1);
     this.notificacionesState.update(rows => {
       const otros = rows.filter(r => r.id !== repair.id);
       return repair.deliveryDate === todayKey() ? [...otros,repair] : otros;

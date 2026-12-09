@@ -1,3 +1,4 @@
+import type { Paginacion } from './paginacion.model';
 /**
  * Tipos tal como los devuelve el backend (Node + MySQL).
  * Nota: mysql2 devuelve DECIMAL/SUM como string y DATE como fecha ISO.
@@ -16,6 +17,7 @@ export interface ApiUsuario {
   id_rol: number;
   nombre_rol: string;
   permisos?: string[];
+  preferenciasPaginacion?: Record<string, number>;
 }
 
 export interface ApiLoginResponse {
@@ -68,6 +70,7 @@ export interface ApiArreglo {
   nombre_estado: string;
   estado_orden?: number;
   usuario_nombre?: string | null;
+  ultimo_metodo?: string | null;
   pagado?: ApiNumber;
   saldo_pendiente?: ApiNumber | null;
   notificacion_correo?: { enviado: boolean; motivo?: string } | null;
@@ -215,8 +218,22 @@ export interface ApiReporteClientes extends ApiRango {
     total_cobrado: ApiNumber;
     saldo: ApiNumber;
   }[];
-  todosClientes: Pick<ApiCliente, 'id_cliente' | 'nombre_completo' | 'cedula' | 'telefono' | 'correo'>[];
+  todosClientes?: Pick<ApiCliente, 'id_cliente' | 'nombre_completo' | 'cedula' | 'telefono' | 'correo'>[];
 }
+
+export interface ApiDetalleInforme {
+  paginacion: Paginacion;
+  totalesPeriodo: ApiReporteResumen['totales'];
+}
+
+export type ApiReporteIngresosPaginado = ApiReporteIngresos & ApiDetalleInforme & {
+  totalesFiltrados: ApiReporteIngresos['totales'];
+};
+export type ApiReporteArreglosPaginado = ApiReporteArreglos & ApiDetalleInforme;
+export type ApiReporteClientesPaginado = ApiReporteClientes & ApiDetalleInforme & {
+  totalesFiltrados: Pick<ApiReporteClientes['resumenPorCliente'][number],
+    'total_arreglos' | 'total_facturado' | 'total_cobrado' | 'saldo'>;
+};
 
 export type ReportType = 'resumen' | 'ingresos' | 'arreglos' | 'clientes' | 'productos';
 

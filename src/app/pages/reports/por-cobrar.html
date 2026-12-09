@@ -49,7 +49,8 @@
           </li>
         }
       </ul>
-      <app-pagination [total]="d.resumen.cantidad" [pageSize]="d.pageSize" [(page)]="pagina" />
     } @else { <p>No hay saldos con estos filtros.</p> }
   }
+  <app-pagination [total]="datos()?.resumen?.cantidad ?? 0" [pageSize]="pageSize()" [elegirTamano]="true"
+    (pageSizeChange)="pagina.set(1); preferenciaPagina.elegir($event)" [(page)]="pagina" />
 </div>

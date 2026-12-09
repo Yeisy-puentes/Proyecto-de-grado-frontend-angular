@@ -49,6 +49,6 @@
     }
    </article>
   }@empty {<p class="empty">{{cargando()?'Cargando productos…':'No se encontraron productos.'}}</p>}
-  <app-pagination [total]="filtrados().length" [(page)]="pagina" [scrollAnchor]="listaCatalogo" />
+  <app-pagination [total]="paginacion()?.totalRegistros ?? 0" [pageSize]="pageSize()" [elegirTamano]="true" (pageSizeChange)="pagina.set(1); preferenciaPagina.elegir($event)" [(page)]="pagina" [scrollAnchor]="listaCatalogo" />
  </section>
 </main>

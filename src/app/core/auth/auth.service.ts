@@ -67,6 +67,31 @@ export class AuthService {
     }
   }
 
+  private readonly guardadosPaginacion = new Map<string, Promise<boolean>>();
+
+  guardarTamanoPagina(vista: string, porPagina: number): Promise<boolean> {
+    const token = this.token();
+    const usuario = this.user()?.sub;
+    if (!token || usuario == null) return Promise.resolve(false);
+    const clave = usuario + ':' + vista;
+    const anterior = this.guardadosPaginacion.get(clave) ?? Promise.resolve(true);
+    const siguiente = anterior.then(async () => {
+      if (token !== this.token() || usuario !== this.user()?.sub) return false;
+      try {
+        await firstValueFrom(this.http.put(environment.apiUrl + '/preferencias/paginacion/' + encodeURIComponent(vista), {porPagina}));
+        const actual = this.user();
+        if (token !== this.token() || actual?.sub !== usuario) return false;
+        const actualizado = {...actual, preferenciasPaginacion: {...actual.preferenciasPaginacion, [vista]: porPagina}};
+        this.userState.set(actualizado);
+        this.write(USER_KEY, JSON.stringify(actualizado));
+        return true;
+      } catch { return false; }
+    });
+    this.guardadosPaginacion.set(clave, siguiente);
+    void siguiente.then(() => {if(this.guardadosPaginacion.get(clave)===siguiente)this.guardadosPaginacion.delete(clave);});
+    return siguiente;
+  }
+
   /** Pide el enlace de recuperación (el backend responde igual exista o no el correo). */
   async requestPasswordReset(correo: string): Promise<void> {
     await firstValueFrom(this.http.post(`${environment.apiUrl}/auth/olvide-contrasena`, { correo }));

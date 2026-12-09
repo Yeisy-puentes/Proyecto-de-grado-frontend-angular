@@ -1,4 +1,5 @@
 <section #comprasLista class="card card-pad stack scroll" id="compras-cliente" aria-labelledby="titulo-compras">
+ @if(mostrarEncabezado()){
  <header class="head">
   <app-encabezado-historial titulo="Historial de ventas" tituloId="titulo-compras">
    @if(listado(); as historial){
@@ -7,6 +8,7 @@
   </app-encabezado-historial>
   @if(auth.canManage('pedidos')){<button type="button" class="btn btn--primary btn--sm" (click)="abrirVenta()" [disabled]="nueva()">+ Registrar venta</button>}
  </header>
+ }
  @if(estado()){<p class="ok" role="status">{{estado()}}</p>}
  @if(error()){<p class="warn" role="alert">{{error()}}</p>}
  @if(nueva()){
@@ -179,8 +181,8 @@
      @if(vincular()===p.id){<ng-container [ngTemplateOutlet]="formAsociar" [ngTemplateOutletContext]="{$implicit:p.id}" />}
     </article>
    }
-   @if((listado()?.totalConfecciones || 0)>20){
-    <app-pagination [total]="listado()?.totalConfecciones ?? 0" [page]="paginaConfecciones()" (pageChange)="cambiarPagina('confecciones',$event)" [scrollAnchor]="listaConfecciones" />
+   @if((listado()?.totalConfecciones || 0)>pageSize()){
+    <app-pagination [total]="listado()?.totalConfecciones ?? 0" [pageSize]="pageSize()" [page]="paginaConfecciones()" (pageChange)="cambiarPagina('confecciones',$event)" [scrollAnchor]="listaConfecciones" />
    }
   </section>
  }
@@ -207,8 +209,8 @@
    }
   </article>
  }@empty{<p class="empty">{{cargando()?'Consultando compras…':(listado()?.totalConfecciones ? 'Las confecciones de arriba pueden estar pendientes de asociar a una factura o remisión.' : 'Aún no hay ventas vinculadas a una factura o remisión.')}}</p>}
- @if((listado()?.totalDocumentos || 0)>20){
-  <app-pagination [total]="listado()?.totalDocumentos ?? 0" [page]="paginaDocumentos()" (pageChange)="cambiarPagina('documentos',$event)" [scrollAnchor]="comprasLista" />
+ @if(listado()){
+  <app-pagination [total]="listado()?.totalDocumentos ?? 0" [pageSize]="pageSize()" [elegirTamano]="true" (pageSizeChange)="preferenciaPagina.elegir($event)" [page]="paginaDocumentos()" (pageChange)="cambiarPagina('documentos',$event)" [scrollAnchor]="comprasLista" />
  }
  @if(mostrarPedidosSinDocumento && listado()?.totalAnteriores){
   <details class="item" #sinDocumento>
@@ -220,8 +222,8 @@
       @if(auth.canManage('pedidos')){<button class="btn btn--ghost btn--sm" type="button" (click)="iniciarVinculo(p.id)">Asociar documento</button>}</div>
     @if(vincular()===p.id){<ng-container [ngTemplateOutlet]="formAsociar" [ngTemplateOutletContext]="{$implicit:p.id}" />}
    }
-   @if((listado()?.totalAnteriores || 0)>20){
-    <app-pagination [total]="listado()?.totalAnteriores ?? 0" [page]="paginaAnteriores()" (pageChange)="cambiarPagina('anteriores',$event)" [scrollAnchor]="sinDocumento" />
+   @if((listado()?.totalAnteriores || 0)>pageSize()){
+    <app-pagination [total]="listado()?.totalAnteriores ?? 0" [pageSize]="pageSize()" [page]="paginaAnteriores()" (pageChange)="cambiarPagina('anteriores',$event)" [scrollAnchor]="sinDocumento" />
    }
   </details>
  }

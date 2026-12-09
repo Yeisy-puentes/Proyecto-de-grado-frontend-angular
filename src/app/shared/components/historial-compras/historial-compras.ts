@@ -1,3 +1,5 @@
+import { Paginacion } from '../../../core/models/paginacion.model';
+import { preferenciaTamanoPagina } from '../../../core/utils/tamano-pagina';
 import { EncabezadoHistorial } from '../encabezado-historial/encabezado-historial';
 import { HORA_ENTREGA_SUGERIDA, hoyColombia, siguienteDiaHabil } from '../../../core/utils/calendario-colombia';
 import { DateHolidaysDirective } from '../date-picker-dialog/date-holidays.directive';
@@ -9,7 +11,7 @@ import { SelectWithSearch } from '../select-with-search/select-with-search';
 import { CAMPOS_MEDIDAS } from '../../../core/models/medidas-campos';
 import { Time12Pipe } from '../../pipes/time12.pipe';
 import { Pagination } from '../pagination/pagination';
-import { afterNextRender, Component, computed, effect, ElementRef, inject, Injector, input, signal, untracked, viewChild } from '@angular/core';
+import { afterNextRender, Component, computed, effect, ElementRef, inject, Injector, input, output, signal, untracked, viewChild } from '@angular/core';
 import { CurrencyPipe, DatePipe } from '@angular/common';
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { RouterLink } from '@angular/router';
@@ -23,7 +25,7 @@ type Documento={id:string;tipo:'factura'|'remision';numero:string;fecha:string;o
 type PedidoConSaldo={id:string;numero:string;producto:string|null;estado:string|null;fecha:string|null;
   documentoTipo:'factura'|'remision'|null;documentoNumero:string|null;saldo:string};
 type SaldoVentas={pendiente:string;cantidad?:number;porConciliar:number;detalle?:PedidoConSaldo[]};
-type Historial={saldoVentas?:SaldoVentas;confecciones:Linea[];totalConfecciones:number;totalDocumentos:number;totalAnteriores:number;documentos:Documento[];siguiente:string|null;anteriores:Linea[];siguienteAnterior:string|null};
+type Historial={paginacion?:Record<'documentos'|'anteriores'|'confecciones',Paginacion>;saldoVentas?:SaldoVentas;confecciones:Linea[];totalConfecciones:number;totalDocumentos:number;totalAnteriores:number;documentos:Documento[];siguiente:string|null;anteriores:Linea[];siguienteAnterior:string|null};
 type Producto={id:string;nombre:string;referencia:string;precio:string;stock:{talla:string;cantidad:number}[]};
 type Borrador={id:number;producto:string;cantidad:number;modalidad:'talla'|'a_medida';talla:string;medida:string;prevista:string;hora:string;observaciones:string;descuento:string};
 
@@ -38,6 +40,11 @@ const decimal=(n:bigint)=>String(n/100n)+'.'+String(n%100n).padStart(2,'0');
 
 @Component({selector:'app-historial-compras',imports:[EncabezadoHistorial,DateHolidaysDirective, CurrencyPipe,DatePipe,RouterLink,Pagination,NgTemplateOutlet,Time12Pipe,SelectWithSearch,PaymentMethodSelector],templateUrl:'./historial-compras.html',styleUrl:'./historial-compras.css'})
 export class HistorialCompras{
+ readonly mostrarEncabezado = input(true);
+ readonly detalleAbierto = input(true);
+ protected readonly preferenciaPagina = preferenciaTamanoPagina('historial-ventas');
+ protected readonly pageSize = this.preferenciaPagina.tamano;
+ readonly ventaRegistrada = output<void>();
  readonly cliente=input.required<number>();
  readonly pedidoSaldo=input<string|null>(null);
  protected readonly auth=inject(AuthService);
@@ -123,7 +130,16 @@ export class HistorialCompras{
  private consulta=0;
  constructor(){effect(()=>{const id=this.cliente();this.listado.set(null);this.paginaDocumentos.set(1);this.paginaAnteriores.set(1);this.paginaConfecciones.set(1);this.nueva.set(false);this.vincular.set(null);this.medidas.set([]);this.tomandoMedidas.set(null);this.avisoMedidas.set('');this.pedidoClave='';this.modoHistorial.set('todas');this.paginaSaldos.set(1);
   this.cobro.set(null);this.pendienteVerificacion.set(false);this.movimiento=null;
-  untracked(()=>void this.cargar(id));});
+  });
+  effect(()=>{
+   const id=this.cliente(),abierto=this.detalleAbierto(),tamano=this.pageSize();
+   untracked(()=>{
+    if(abierto&&this.listado()?.paginacion?.documentos.registrosPorPagina!==tamano) {
+     this.paginaDocumentos.set(1);this.paginaConfecciones.set(1);this.paginaAnteriores.set(1);
+    }
+    void this.cargar(id,abierto);
+   });
+  });
   effect(()=>{
    const pedido=this.pedidoSaldo();
    if(!pedido)return;
@@ -143,16 +159,20 @@ export class HistorialCompras{
   (tipo==='documentos'?this.paginaDocumentos:tipo==='confecciones'?this.paginaConfecciones:this.paginaAnteriores).set(pagina);
   void this.cargar();
  }
- protected async cargar(id=this.cliente()){
-  const sec=++this.consulta, params={paginaDocumentos:this.paginaDocumentos(),paginaAnteriores:this.paginaAnteriores(),paginaConfecciones:this.paginaConfecciones()};
+ protected async cargar(id=this.cliente(),abierto=this.detalleAbierto()){
+  const sec=++this.consulta;
+  const params:Record<string,string|number>=abierto?{paginaDocumentos:this.paginaDocumentos(),paginaAnteriores:this.paginaAnteriores(),paginaConfecciones:this.paginaConfecciones(),porPagina:this.pageSize()}:{soloResumen:'1'};
   this.cargando.set(true);
   try{
    const r=await firstValueFrom(this.http.get<Historial>(this.base+'/clientes/'+id,{params}));
    if(sec!==this.consulta)return;
-   this.listado.set(r);
+   if(abierto)this.listado.set(r);
    this.saldoCliente.set(r.saldoVentas?{id,saldo:r.saldoVentas}:null);
-   const ultima=Math.max(1,Math.ceil(r.totalAnteriores/20));
-   if(this.paginaAnteriores()>ultima){this.paginaAnteriores.set(ultima);void this.cargar(id);}
+   if(abierto&&r.paginacion){
+    this.paginaDocumentos.set(r.paginacion.documentos.paginaActual);
+    this.paginaConfecciones.set(r.paginacion.confecciones.paginaActual);
+    this.paginaAnteriores.set(r.paginacion.anteriores.paginaActual);
+   }
   }catch(e){if(sec===this.consulta){this.saldoCliente.set(null);this.mensaje(e);}}finally{if(sec===this.consulta)this.cargando.set(false);}
  }
  private readonly injector=inject(Injector);
@@ -342,7 +362,7 @@ export class HistorialCompras{
    const abono=resumen.abono>0n&&metodo ? {monto:decimal(resumen.abono),metodo:String(await this.metodos.methodId(metodo))} : undefined;
    if(!this.pedidoClave)this.pedidoClave=Array.from(crypto.getRandomValues(new Uint8Array(16)),x=>x.toString(16).padStart(2,'0')).join('');
    const r=await firstValueFrom(this.http.post<{id:string;numero:string}>(this.base+'/clientes/'+cliente,{...data,lineas,abono,operacion:this.pedidoClave}));
-   this.pedidoClave='';this.nueva.set(false);this.estado.set('Venta registrada: '+this.nombreDocumento(String(data['tipo']))+' '+r.numero+'.');this.paginaDocumentos.set(1);await this.cargar(cliente);
+   this.ventaRegistrada.emit();this.pedidoClave='';this.nueva.set(false);this.estado.set('Venta registrada: '+this.nombreDocumento(String(data['tipo']))+' '+r.numero+'.');this.paginaDocumentos.set(1);await this.cargar(cliente);
   }catch(e){if(e instanceof HttpErrorResponse&&e.status>=400&&e.status<500)this.pedidoClave='';this.mensaje(e);}finally{this.ocupado.set(false);}
  }
  protected async asociar(form:HTMLFormElement,pedido:string){

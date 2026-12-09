@@ -1,3 +1,5 @@
+import { PagosMasivos } from './pagos-masivos';
+import { puedeRegistrarPagosMasivos } from '../../core/auth/pagos-masivos';
 import { Component, computed, inject } from '@angular/core';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { toSignal } from '@angular/core/rxjs-interop';
@@ -8,7 +10,7 @@ import { Roles } from '../roles/roles';
 import { ConfiguracionCorreo } from './correo';
 
 @Component({
-  imports: [RouterLink, SeriesDocumentos, Users, Roles, ConfiguracionCorreo],
+  imports: [RouterLink, SeriesDocumentos, Users, Roles, ConfiguracionCorreo, PagosMasivos],
   templateUrl: './configuracion.html',
   styleUrl: './configuracion.css',
 })
@@ -17,9 +19,12 @@ export class Configuracion {
   private readonly params = toSignal(inject(ActivatedRoute).queryParamMap);
   protected readonly sections = computed(() => {
     const all = [{ id: 'correo', label: 'Correo' }, { id: 'facturas', label: 'Facturas y remisiones' },
-      { id: 'usuarios', label: 'Usuarios' }, { id: 'roles', label: 'Roles y permisos' }];
-    return this.auth.user()?.nombre_rol === 'Superadministrador' ? all :
-      this.auth.canView('series-documentos') ? all.filter(s => s.id === 'facturas') : [];
+      { id: 'usuarios', label: 'Usuarios' }, { id: 'roles', label: 'Roles y permisos' },
+      { id: 'pagos-masivos', label: 'Registrar pagos masivos' }];
+    const rol = this.auth.user()?.nombre_rol;
+    if (rol === 'Superadministrador') return all;
+    return all.filter(s => (s.id === 'facturas' && this.auth.canView('series-documentos')) ||
+      (s.id === 'pagos-masivos' && puedeRegistrarPagosMasivos(rol)));
   });
   protected readonly selected = computed(() => {
     const key = this.params()?.get('seccion');

@@ -7,19 +7,18 @@
   }
   <div class="u-grid u-gap-6 stat-grid">
     @for (grupo of grupos; track grupo.id) {
-      @let items = groups()[grupo.id];
-      @let conteo = contar(items);
+      @let conteoGrupo = conteo(grupo.id);
       <button type="button" class="stat-card stat-card--button" [class.is-active]="activeGroup()===grupo.id"
-        [attr.aria-pressed]="activeGroup()===grupo.id" (click)="selectGroup(grupo.id)">
+        [attr.aria-expanded]="activeGroup()===grupo.id" (click)="selectGroup(grupo.id)">
         <div class="stat-card__top">
           <span class="stat-card__icon" [class]="'stat-card__icon--'+grupo.clase" aria-hidden="true">{{ grupo.icono }}</span>
           <span class="stat-card__trend">{{ grupo.tag }}</span>
         </div>
         <h3 class="stat-card__title">{{ grupo.title }}</h3>
-        <p class="stat-card__value">{{ loading() || error() ? '—' : items.length }}</p>
+        <p class="stat-card__value">{{ loading() || error() ? '—' : total(grupo.id) }}</p>
         <p class="dash-counts">
-          <span class="dash-tipo dash-tipo--arreglo">Arreglos: {{ loading() || error() ? '—' : conteo.arreglos }}</span>
-          @if (verPedidos()) { <span class="dash-tipo dash-tipo--pedido">Pedidos: {{ conteo.pedidos }}</span> }
+          <span class="dash-tipo dash-tipo--arreglo">Arreglos: {{ loading() || error() ? '—' : conteoGrupo.arreglos }}</span>
+          @if (verPedidos()) { <span class="dash-tipo dash-tipo--pedido">Pedidos: {{ conteoGrupo.pedidos }}</span> }
         </p>
       </button>
     }
@@ -38,6 +37,8 @@
 
   <div class="u-grid u-grid-cols-1 lg:u-grid-cols-3 u-gap-6 dash-main">
     @let list = activeList();
+    @if (list) {
+    @let detalle = activeDetail();
     <section class="card card-pad u-col-span-2 list-card">
       <div class="trend-header u-mb-4">
         <div>
@@ -45,36 +46,43 @@
           <p class="trend-subtitle today-label">
             @if (list.id==='listos') { Aún sin entregar }
             @else if (list.id==='atrasadas') { Programadas antes de hoy }
-            @else { {{ (list.id==='manana'? tomorrow : today) | date:"EEEE d 'de' MMMM" }} }
+            @else { {{ (list.id==='manana'? tomorrow() : today()) | date:"EEEE d 'de' MMMM" }} }
           </p>
         </div>
-        <p class="trend-total">{{ loading() || error() ? '—' : list.items.length }}</p>
+        <p class="trend-total">{{ loading() || error() ? '—' : (detalle.data?.paginacion?.totalRegistros ?? total(list.id, true)) }}</p>
       </div>
       <div class="delivery-list">
-        @for (item of visibleItems(); track item.tipo+':'+item.id) {
+        @for (item of detalle.data?.items ?? []; track item.tipo+':'+item.id) {
           <ng-container *ngTemplateOutlet="row; context: { $implicit: item, showDate: list.id==='listos' || list.id==='atrasadas', narrow: false, toAgenda: list.id!=='listos' }" />
         } @empty {
-          <div class="delivery-empty"><p>{{ loading() ? 'Cargando entregas…' : error() ? 'Entregas no disponibles.' : list.empty }}</p></div>
+          <div class="delivery-empty"><p>{{ loading() || detalle.loading ? 'Cargando entregas…' : error() || detalle.error ? 'Entregas no disponibles.' : list.empty }}</p></div>
         }
       </div>
-      @if (compact()) { <app-pagination [total]="list.items.length" [pageSize]="compactPageSize" [(page)]="page" /> }
+      @if (detalle.error) { <button type="button" class="btn btn--outline btn--sm" (click)="reintentarDetalle()">Reintentar</button> }
+      @if (detalle.data; as r) { <app-pagination [total]="r.paginacion.totalRegistros" [pageSize]="pageSize()" [elegirTamano]="true" (pageSizeChange)="cambiarTamano($event)" [page]="r.paginacion.paginaActual" (pageChange)="page.set($event)" /> }
     </section>
-    <section class="card card-pad list-card">
+    }
+    <section class="card card-pad list-card" [class.u-col-span-2]="!list">
+      @let prox = upcomingDetail();
       <div class="trend-header u-mb-4">
         <div>
           <h3 class="u-text-lg u-font-bold u-text-dark">Próximas entregas</h3>
           <p class="trend-subtitle">Después de mañana</p>
         </div>
-        <p class="trend-total">{{ loading() || error() ? '—' : upcomingDeliveries().length }}</p>
+        <p class="trend-total">{{ loading() || error() ? '—' : (prox.data?.paginacion?.totalRegistros ?? total('proximas', true)) }}</p>
       </div>
+      <button type="button" class="btn btn--outline btn--sm" [attr.aria-expanded]="upcomingOpen()==='si'" (click)="alternarProximas()">{{ upcomingOpen()==='si' ? 'Ocultar entregas' : 'Ver entregas' }}</button>
+      @if (upcomingOpen()==='si') {
       <div class="delivery-list">
-        @for (item of visibleUpcoming(); track item.tipo+':'+item.id) {
+        @for (item of prox.data?.items ?? []; track item.tipo+':'+item.id) {
           <ng-container *ngTemplateOutlet="row; context: { $implicit: item, showDate: true, narrow: true, toAgenda: false }" />
         } @empty {
-          <div class="delivery-empty"><p>{{ loading() ? 'Cargando entregas…' : error() ? 'Entregas no disponibles.' : 'No hay entregas programadas después de mañana.' }}</p></div>
+          <div class="delivery-empty"><p>{{ loading() || prox.loading ? 'Cargando entregas…' : error() || prox.error ? 'Entregas no disponibles.' : 'No hay entregas programadas después de mañana.' }}</p></div>
         }
       </div>
-      @if (compact()) { <app-pagination [total]="upcomingDeliveries().length" [pageSize]="compactPageSize" [(page)]="upcomingPage" /> }
+      @if (prox.error) { <button type="button" class="btn btn--outline btn--sm" (click)="reintentarDetalle()">Reintentar</button> }
+      @if (prox.data; as r) { <app-pagination [total]="r.paginacion.totalRegistros" [pageSize]="pageSize()" [elegirTamano]="true" (pageSizeChange)="cambiarTamano($event)" [page]="r.paginacion.paginaActual" (pageChange)="upcomingPage.set($event)" /> }
+      }
     </section>
   </div>
 </div>

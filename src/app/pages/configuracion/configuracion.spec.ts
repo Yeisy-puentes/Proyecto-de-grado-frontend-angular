@@ -32,9 +32,9 @@ describe('Configuración centralizada', () => {
     await f.whenStable();
     f.detectChanges();
     const names=Array.from(f.nativeElement.querySelectorAll('nav a'),(a:Element)=>a.textContent?.trim());
-    expect(names).toEqual(['Correo','Facturas y remisiones','Usuarios','Roles y permisos']);
+    expect(names).toEqual(['Correo','Facturas y remisiones','Usuarios','Roles y permisos','Registrar pagos masivos']);
   });
-  it('el administrador operativo solo ve facturas; no consulta correo',async()=>{
+  it('el administrador operativo ve facturas y pagos masivos; no consulta correo',async()=>{
     role='Administrador';
     const f=TestBed.createComponent(Configuracion);
     f.detectChanges();
@@ -43,7 +43,7 @@ describe('Configuración centralizada', () => {
     f.detectChanges();
     http.expectNone(smtp);
     const names=Array.from(f.nativeElement.querySelectorAll('nav a'),(a:Element)=>a.textContent?.trim());
-    expect(names).toEqual(['Facturas y remisiones']);
+    expect(names).toEqual(['Facturas y remisiones','Registrar pagos masivos']);
   });
   it('activar requiere confirmar y probar no activa',async()=>{
     const f=TestBed.createComponent(ConfiguracionCorreo);

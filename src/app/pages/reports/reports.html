@@ -223,7 +223,7 @@
             </table>
           </div>
         </div>
-        <app-pagination [total]="filteredIncomeRows().length" [pageSize]="reportPageSize" [(page)]="incomePage" />
+        <app-pagination [total]="ingresos()?.paginacion?.totalRegistros ?? 0" [pageSize]="reportPageSize()" [elegirTamano]="true" (pageSizeChange)="preferenciaPagina.elegir($event)" [(page)]="incomePage" />
       </div>
     }
 
@@ -282,7 +282,7 @@
             </table>
           </div>
         </div>
-        <app-pagination [total]="filteredRepairRows().length" [pageSize]="reportPageSize" [(page)]="repairsPage" />
+        <app-pagination [total]="arreglos()?.paginacion?.totalRegistros ?? 0" [pageSize]="reportPageSize()" [elegirTamano]="true" (pageSizeChange)="preferenciaPagina.elegir($event)" [(page)]="repairsPage" />
       </div>
     }
 
@@ -321,7 +321,7 @@
                   <tr class="filler-row" aria-hidden="true"><td colspan="5"></td></tr>
                 }
               </tbody>
-              @if (filteredClientRows().length) {
+              @if (clientes()?.paginacion?.totalRegistros) {
                 <tfoot>
                   <tr>
                     <td class="cell-total-label">{{ clientsSearch.term() ? 'Total filtrado' : 'Total del período' }}</td>
@@ -335,7 +335,7 @@
             </table>
           </div>
         </div>
-        <app-pagination [total]="filteredClientRows().length" [pageSize]="reportPageSize" [(page)]="clientsPage" />
+        <app-pagination [total]="clientes()?.paginacion?.totalRegistros ?? 0" [pageSize]="reportPageSize()" [elegirTamano]="true" (pageSizeChange)="preferenciaPagina.elegir($event)" [(page)]="clientsPage" />
       </div>
     }
   }
@@ -367,7 +367,7 @@
               </tbody>
             </table>
           </div>
-          @if (informe.periodos.length > reportPageSize) { <app-pagination [total]="informe.periodos.length" [pageSize]="reportPageSize" [(page)]="paginaPeriodoProducto" /> }
+          @if (informe.periodos.length > productReportPageSize) { <app-pagination [total]="informe.periodos.length" [pageSize]="productReportPageSize" [(page)]="paginaPeriodoProducto" /> }
         </div>
         <div class="table-wrap">
           <div class="u-border-b table-title"><h3 class="u-font-semibold u-text-dark">Detalle por producto</h3></div>
@@ -381,7 +381,7 @@
               </tbody>
             </table>
           </div>
-          @if (informe.productos.length > reportPageSize) { <app-pagination [total]="informe.productos.length" [pageSize]="reportPageSize" [(page)]="paginaProducto" /> }
+          @if (informe.productos.length > productReportPageSize) { <app-pagination [total]="informe.productos.length" [pageSize]="productReportPageSize" [(page)]="paginaProducto" /> }
         </div>
       }
     }

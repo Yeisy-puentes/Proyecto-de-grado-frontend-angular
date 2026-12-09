@@ -3,9 +3,9 @@ import { Injectable, inject } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 import { environment } from '../../../environments/environment';
 import {
-  ApiReporteArreglos,
-  ApiReporteClientes,
-  ApiReporteIngresos,
+  ApiReporteArreglosPaginado,
+  ApiReporteClientesPaginado,
+  ApiReporteIngresosPaginado,
   ApiReporteResumen,
   ApiReporteProductos,
   ReportGrouping,
@@ -19,6 +19,12 @@ export interface DateRange {
   agrupar?: ReportGrouping;
 }
 
+export interface DetallePaginado {
+  pagina: number;
+  porPagina: number;
+  buscar: string;
+}
+
 /** Consume /api/reportes (datos y exportación a Excel / PDF). */
 @Injectable({ providedIn: 'root' })
 export class ReportService {
@@ -29,16 +35,16 @@ export class ReportService {
     return firstValueFrom(this.http.get<ApiReporteResumen>(`${this.url}/resumen`, { params: this.params(range) }));
   }
 
-  getIngresos(range: DateRange): Promise<ApiReporteIngresos> {
-    return firstValueFrom(this.http.get<ApiReporteIngresos>(`${this.url}/ingresos`, { params: this.params(range) }));
+  getIngresos(range: DateRange, detalle: DetallePaginado): Promise<ApiReporteIngresosPaginado> {
+    return firstValueFrom(this.http.get<ApiReporteIngresosPaginado>(`${this.url}/ingresos`, { params: this.params(range, detalle) }));
   }
 
-  getArreglos(range: DateRange): Promise<ApiReporteArreglos> {
-    return firstValueFrom(this.http.get<ApiReporteArreglos>(`${this.url}/arreglos`, { params: this.params(range) }));
+  getArreglos(range: DateRange, detalle: DetallePaginado): Promise<ApiReporteArreglosPaginado> {
+    return firstValueFrom(this.http.get<ApiReporteArreglosPaginado>(`${this.url}/arreglos`, { params: this.params(range, detalle) }));
   }
 
-  getClientes(range: DateRange): Promise<ApiReporteClientes> {
-    return firstValueFrom(this.http.get<ApiReporteClientes>(`${this.url}/clientes`, { params: this.params(range) }));
+  getClientes(range: DateRange, detalle: DetallePaginado): Promise<ApiReporteClientesPaginado> {
+    return firstValueFrom(this.http.get<ApiReporteClientesPaginado>(`${this.url}/clientes`, { params: this.params(range, detalle) }));
   }
 
   getProductos(range: DateRange): Promise<ApiReporteProductos> {
@@ -57,11 +63,15 @@ export class ReportService {
     setTimeout(() => URL.revokeObjectURL(link.href), 1000);
   }
 
-  private params(range: DateRange): HttpParams {
+  private params(range: DateRange, detalle?: DetallePaginado): HttpParams {
     let params = new HttpParams();
     if (range.desde) params = params.set('desde', range.desde);
     if (range.hasta) params = params.set('hasta', range.hasta);
     if (range.agrupar) params = params.set('agrupar', range.agrupar);
+    if (detalle) {
+      params = params.set('pagina', detalle.pagina).set('porPagina', detalle.porPagina);
+      if (detalle.buscar) params = params.set('buscar', detalle.buscar);
+    }
     return params;
   }
 }

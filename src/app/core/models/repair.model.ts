@@ -10,6 +10,7 @@ export interface Repair {
   /** Código visible: R001, R002... */
   code: string;
   numero?: string;
+  ultimoMetodo?: string | null;
   estadoVisible?:string|null;
   fechaRealEntrega?:string|null;
   clientId: number;
@@ -115,6 +116,7 @@ export function mapRepair(api: ApiArreglo): Repair {
     id: api.id_arreglo,
     code: repairCode(api.numero_visible ?? api.id_arreglo),
     numero: String(api.numero_visible ?? api.id_arreglo),
+    ultimoMetodo: api.ultimo_metodo,
     estadoVisible: api.estado_visible,
     fechaRealEntrega: api.fecha_real_entrega,
     clientId: api.id_cliente,

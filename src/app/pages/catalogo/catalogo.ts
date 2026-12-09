@@ -1,7 +1,9 @@
+import { preferenciaTamanoPagina } from '../../core/utils/tamano-pagina';
+import { Pagina, Paginacion } from '../../core/models/paginacion.model';
 import { AuthService } from '../../core/auth/auth.service';
-import { Component, computed, inject, signal } from '@angular/core';
+import { Component, computed, effect, inject, signal } from '@angular/core';
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
-import { Pagination, paginate } from '../../shared/components/pagination/pagination';
+import { Pagination } from '../../shared/components/pagination/pagination';
 import { CurrencyPipe } from '@angular/common';
 import { firstValueFrom } from 'rxjs';
 import { environment } from '../../../environments/environment';
@@ -24,16 +26,33 @@ export class Catalogo {
  protected readonly ocupado=signal(false);
  protected readonly cargando=signal(true);
  protected readonly pagina=signal(1);
+ protected readonly preferenciaPagina = preferenciaTamanoPagina('productos');
+  protected readonly pageSize = this.preferenciaPagina.tamano;
  protected readonly editando=signal<Producto|false|null>(null);
  protected readonly seleccionado=signal<string|null>(null);
  protected readonly movimientos=signal<Movimiento[]>([]);
- protected readonly filtrados=computed(()=>this.productos().filter(p=>(this.verInactivos()||p.activo)&&[p.nombre,p.referencia].join(' ').toLowerCase().includes(this.filtro().trim().toLowerCase())));
- protected readonly visibles=computed(()=>paginate(this.filtrados(),this.pagina()));
- constructor(){void this.cargar();}
+ protected readonly paginacion=signal<Paginacion|null>(null);
+ protected readonly visibles=this.productos.asReadonly();
+ private solicitud=0;
+ constructor(){effect(onCleanup=>{
+  const params=this.filtros();
+  const timer=setTimeout(()=>void this.cargar(params),200);
+  onCleanup(()=>{clearTimeout(timer);this.solicitud++;});
+ });}
+ private filtros(){return {pagina:this.pagina(),porPagina:this.pageSize(),buscar:this.filtro().trim().slice(0,100),incluirRetirados:this.verInactivos()?'1':'0'};}
  private mensaje(e:unknown){
   this.error.set(e instanceof HttpErrorResponse&&typeof e.error?.error==='string'?e.error.error:'No se pudo completar la operación.');
  }
- private async cargar(){try{this.productos.set(await firstValueFrom(this.http.get<Producto[]>(this.base)));if((this.pagina()-1)*20>=this.filtrados().length)this.pagina.set(1);}catch(e){this.mensaje(e);}finally{this.cargando.set(false);}}
+ private async cargar(params=this.filtros()){
+  const id=++this.solicitud;this.cargando.set(true);
+  try{
+   const r=await firstValueFrom(this.http.get<Pagina<Producto>>(this.base,{params}));
+   if(id!==this.solicitud)return;
+   this.productos.set(r.items);this.paginacion.set(r.paginacion);
+   if(r.paginacion.paginaActual!==params.pagina)this.pagina.set(r.paginacion.paginaActual);
+  }catch(e){if(id===this.solicitud){this.productos.set([]);this.paginacion.set(null);this.mensaje(e);}}
+  finally{if(id===this.solicitud)this.cargando.set(false);}
+ }
  protected async guardar(form:HTMLFormElement){
   const data=new FormData(form), anterior=this.editando();
   await this.escribir(()=>firstValueFrom(this.http.request(anterior?'PUT':'POST',this.base+(anterior?'/'+anterior.id:''),{body:Object.fromEntries(data)})),'Producto guardado.');

@@ -1,4 +1,5 @@
-import { Component, ElementRef, computed, inject, input, model } from '@angular/core';
+import { TAMANOS_PAGINA } from '../../../core/utils/tamano-pagina';
+import { Component, ElementRef, computed, inject, input, model, output } from '@angular/core';
 
 /** Registros por página en las listas paginadas. */
 export const PAGE_SIZE = 20;
@@ -54,6 +55,14 @@ export class Pagination {
   readonly total = input.required<number>();
   readonly pageSize = input(PAGE_SIZE);
   readonly page = model(1);
+  readonly elegirTamano = input(false);
+  readonly pageSizeChange = output<number>();
+  protected readonly tamanos: readonly number[] = TAMANOS_PAGINA;
+
+  protected cambiarTamano(event: Event): void {
+    const n=Number((event.target as HTMLSelectElement).value);
+    if(this.elegirTamano() && this.tamanos.includes(n) && n!==this.pageSize()) this.pageSizeChange.emit(n);
+  }
   /** Inicio de la lista al que se sube al cambiar de página (por defecto, el contenedor de la paginación). */
   readonly scrollAnchor = input<HTMLElement>();
 

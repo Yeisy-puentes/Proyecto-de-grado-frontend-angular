@@ -1,13 +1,13 @@
 import { DateHolidaysDirective } from '../../shared/components/date-picker-dialog/date-holidays.directive';
 import { CurrencyPipe, DatePipe, NgTemplateOutlet, formatDate } from '@angular/common';
-import { Component, DestroyRef, OnInit, Signal, computed, inject, linkedSignal, signal, untracked } from '@angular/core';
+import { Component, DestroyRef, Signal, computed, effect, inject, linkedSignal, signal, untracked } from '@angular/core';
 import { ActivatedRoute } from '@angular/router';
 import { PorCobrar } from './por-cobrar';
 import {
   ApiConteoEstado,
-  ApiReporteArreglos,
-  ApiReporteClientes,
-  ApiReporteIngresos,
+  ApiReporteArreglosPaginado,
+  ApiReporteClientesPaginado,
+  ApiReporteIngresosPaginado,
   ApiReporteResumen,
   ApiReporteProductos,
   ReportGrouping,
@@ -21,12 +21,12 @@ import {
   repairCode,
   toKey,
 } from '../../core/models/repair.model';
-import { ReportService } from '../../core/services/report.service';
+import { DateRange, DetallePaginado, ReportService } from '../../core/services/report.service';
 import { ToastService } from '../../core/services/toast.service';
 import { fromDateKey, toDateKey, todayKey } from '../../core/utils/date.utils';
 import { apiErrorMessage } from '../../core/utils/http-error';
 import { syncUrlParam, urlPage, urlParam } from '../../core/utils/url-state';
-import { normalize } from '../../core/utils/text.utils';
+import { preferenciaTamanoPagina } from '../../core/utils/tamano-pagina';
 import { BarChart, BarSeries } from '../../shared/components/charts/bar-chart/bar-chart';
 import { DonutChart, DonutSegment } from '../../shared/components/charts/donut-chart/donut-chart';
 import { HBarChart } from '../../shared/components/charts/hbar-chart/hbar-chart';
@@ -40,14 +40,13 @@ type CategoriaInforme = 'ajustes' | 'productos' | 'por-cobrar';
 type ReportTab = 'summary' | 'income' | 'repairs' | 'clients';
 
 /** Registros por página en las tablas de informes. */
-const REPORT_PAGE_SIZE = 10;
+const PRODUCT_REPORT_PAGE_SIZE = 10;
 /** Espera tras la última tecla antes de filtrar (evita recalcular en cada pulsación). */
 const SEARCH_DEBOUNCE_MS = 200;
 
 /**
  * Buscador con espera: `text` es lo que se ve en el input y `term` (sin espacios sobrantes)
- * se actualiza 200 ms después de dejar de escribir. Ambos se limpian cuando cambia `resetKey`
- * (rango de fechas o pestaña). El término se guarda en la URL (?`urlName`=) y se restaura al
+ * se actualiza 200 ms después de dejar de escribir. Ambos se limpian si cambia el rango de fechas. El término se guarda en la URL (?`urlName`=) y se restaura al
  * cargar. Debe crearse en un contexto de inyección.
  */
 function debouncedSearch(resetKey: Signal<string>, urlName: string) {
@@ -77,12 +76,6 @@ function debouncedSearch(resetKey: Signal<string>, urlName: string) {
   };
 }
 
-/** Filas cuyo algún campo contiene el término, sin distinguir mayúsculas ni tildes. */
-function filterRows<T>(rows: readonly T[], term: string, fields: (row: T) => (string | null | undefined)[]): T[] {
-  const needle = normalize(term);
-  if (!needle) return [...rows];
-  return rows.filter((row) => fields(row).some((value) => !!value && normalize(value).includes(needle)));
-}
 type Preset = 'month' | '3months' | 'year';
 
 const TAB_TO_REPORT: Record<ReportTab, ReportType> = {
@@ -195,7 +188,7 @@ function periodFullLabel(key: string, grouping: ReportGrouping): string {
   templateUrl: './reports.html',
   styleUrl: './reports.css',
 })
-export class Reports implements OnInit {
+export class Reports {
   private readonly reportService = inject(ReportService);
   private readonly toast = inject(ToastService);
 
@@ -223,7 +216,6 @@ export class Reports implements OnInit {
   protected cambiarCategoria(categoria: CategoriaInforme): void {
     if (categoria === this.categoria()) return;
     this.categoria.set(categoria);
-    void this.loadReports();
   }
 
   protected navegarCategorias(event: KeyboardEvent): void {
@@ -256,23 +248,20 @@ export class Reports implements OnInit {
 
   // ---------- Respuestas del backend ----------
   protected readonly resumen = signal<ApiReporteResumen | null>(null);
-  protected readonly ingresos = signal<ApiReporteIngresos | null>(null);
-  protected readonly arreglos = signal<ApiReporteArreglos | null>(null);
-  protected readonly clientes = signal<ApiReporteClientes | null>(null);
+  protected readonly ingresos = signal<ApiReporteIngresosPaginado | null>(null);
+  protected readonly arreglos = signal<ApiReporteArreglosPaginado | null>(null);
+  protected readonly clientes = signal<ApiReporteClientesPaginado | null>(null);
   protected readonly productos = signal<ApiReporteProductos | null>(null);
   protected readonly errorProductos = signal('');
   private requestId = 0;
   protected readonly periodoProducto = periodLabel;
+  protected readonly productReportPageSize = PRODUCT_REPORT_PAGE_SIZE;
   private readonly claveProductos = computed(() => `${this.dateFrom()}|${this.dateTo()}|${this.grouping()}`);
   protected readonly paginaProducto = linkedSignal({source: this.claveProductos, computation: () => 1});
   protected readonly paginaPeriodoProducto = linkedSignal({source: this.claveProductos, computation: () => 1});
-  protected readonly detalleProductos = computed(() => paginate(this.productos()?.productos ?? [], this.paginaProducto(), REPORT_PAGE_SIZE));
-  protected readonly periodosProductos = computed(() => paginate(this.productos()?.periodos ?? [], this.paginaPeriodoProducto(), REPORT_PAGE_SIZE));
+  protected readonly detalleProductos = computed(() => paginate(this.productos()?.productos ?? [], this.paginaProducto(), PRODUCT_REPORT_PAGE_SIZE));
+  protected readonly periodosProductos = computed(() => paginate(this.productos()?.periodos ?? [], this.paginaPeriodoProducto(), PRODUCT_REPORT_PAGE_SIZE));
 
-
-  ngOnInit(): void {
-    this.loadReports();
-  }
 
   /** Atajo que corresponde a ese período (p. ej. al restaurarlo de la URL); null si se eligió a mano. */
   private presetOf(from: string, to: string, grouping: ReportGrouping): Preset | null {
@@ -283,13 +272,11 @@ export class Reports implements OnInit {
   protected setDateFrom(value: string): void {
     this.activePreset.set(null);
     this.dateFrom.set(value);
-    this.loadReports();
   }
 
   protected setDateTo(value: string): void {
     this.activePreset.set(null);
     this.dateTo.set(value);
-    this.loadReports();
   }
 
   protected applyPreset(preset: Preset): void {
@@ -297,21 +284,20 @@ export class Reports implements OnInit {
     this.dateFrom.set(toDateKey(presetStart(preset)));
     this.dateTo.set(todayKey());
     this.grouping.set(PRESET_GROUPING[preset]);
-    this.loadReports();
   }
 
   protected setGrouping(grouping: ReportGrouping): void {
     if (grouping === this.grouping()) return;
     this.grouping.set(grouping);
-    this.loadReports();
   }
 
-  private async loadReports(): Promise<void> {
+  private async loadReports(
+    categoria: CategoriaInforme, tab: ReportTab, range: DateRange, detalle?: DetallePaginado
+  ): Promise<void> {
     const req = ++this.requestId;
-    if (this.categoria()==='por-cobrar') { this.loading.set(false); return; }
-    const esProductos = this.categoria() === 'productos';
+    if (categoria === 'por-cobrar') { this.loading.set(false); return; }
+    const esProductos = categoria === 'productos';
     if (esProductos) { this.productos.set(null); this.errorProductos.set(''); }
-    const range = { desde: this.dateFrom(), hasta: this.dateTo(), agrupar: this.grouping() };
     if (range.desde && range.hasta && range.desde > range.hasta) {
       this.loading.set(false);
       if (esProductos) this.errorProductos.set('La fecha inicial no puede ser mayor a la final.');
@@ -325,17 +311,28 @@ export class Reports implements OnInit {
         if (req === this.requestId) this.productos.set(productos);
         return;
       }
-      const [resumen, ingresos, arreglos, clientes] = await Promise.all([
-        this.reportService.getResumen(range),
-        this.reportService.getIngresos(range),
-        this.reportService.getArreglos(range),
-        this.reportService.getClientes(range),
-      ]);
-      if (req !== this.requestId) return;
-      this.resumen.set(resumen);
-      this.ingresos.set(ingresos);
-      this.arreglos.set(arreglos);
-      this.clientes.set(clientes);
+      switch (tab) {
+        case 'summary': {
+          const data = await this.reportService.getResumen(range);
+          if (req === this.requestId) this.resumen.set(data);
+          break;
+        }
+        case 'income': {
+          const data = await this.reportService.getIngresos(range, detalle!);
+          if (req === this.requestId) this.ingresos.set(data);
+          break;
+        }
+        case 'repairs': {
+          const data = await this.reportService.getArreglos(range, detalle!);
+          if (req === this.requestId) this.arreglos.set(data);
+          break;
+        }
+        case 'clients': {
+          const data = await this.reportService.getClientes(range, detalle!);
+          if (req === this.requestId) this.clientes.set(data);
+          break;
+        }
+      }
     } catch (err) {
       if (req !== this.requestId) return;
       if (esProductos) this.errorProductos.set(apiErrorMessage(err, 'No se pudo cargar el informe de ventas de productos'));
@@ -378,79 +375,54 @@ export class Reports implements OnInit {
   }
 
   // ---------- Paginación de tablas ----------
-  protected readonly reportPageSize = REPORT_PAGE_SIZE;
+  protected readonly preferenciaPagina = preferenciaTamanoPagina('informes-ajustes');
+  protected readonly reportPageSize = this.preferenciaPagina.tamano;
+  private readonly searchResetKey = computed(() => `${this.dateFrom()}|${this.dateTo()}`);
+  private readonly pageResetKey = computed(() => `${this.searchResetKey()}|${this.grouping()}|${this.reportPageSize()}`);
 
-  /** Cambia con el rango de fechas o la pestaña: las tablas vuelven a la página 1. */
-  private readonly pageResetKey = computed(() => `${this.dateFrom()}|${this.dateTo()}|${this.activeTab()}`);
-
-  // Cada tabla: lista completa -> filtrada por su buscador -> paginada.
-  // La página vuelve a 1 al cambiar fechas/pestaña (pageResetKey) o el texto buscado.
-
-  /** Fecha en los formatos que el usuario puede escribir: 04/10/26, 04/10/2026 y 2026-10-04. */
-  private dateSearchKeys(value: string | null): string[] {
-    const date = this.day(value);
-    if (!date) return [];
-    return [formatDate(date, 'dd/MM/yy', 'es'), formatDate(date, 'dd/MM/yyyy', 'es'), toDateKey(date)];
-  }
-
-  protected readonly incomeSearch = debouncedSearch(this.pageResetKey, 'buscar_ingresos');
-  /** Pagos recibidos en el período (por fecha de pago). */
-  protected readonly incomeRows = computed(() => this.ingresos()?.detalle ?? []);
-  protected readonly filteredIncomeRows = computed(() =>
-    filterRows(this.incomeRows(), this.incomeSearch.term(), (r) => [
-      this.repairCode(r.numero_visible ?? r.id_arreglo),
-      r.nombre_completo,
-      r.tipo_pago,
-      ...this.dateSearchKeys(r.fecha_pago),
-    ]),
-  );
+  protected readonly incomeSearch = debouncedSearch(this.searchResetKey, 'buscar_ingresos');
   protected readonly incomePage = urlPage('pagina_ingresos', () => `${this.pageResetKey()}|${this.incomeSearch.term()}`);
-  protected readonly pagedIncomeRows = computed(() => paginate(this.filteredIncomeRows(), this.incomePage(), REPORT_PAGE_SIZE));
-  protected readonly incomeFillers = computed(() => fillerRows(this.pagedIncomeRows().length, REPORT_PAGE_SIZE));
+  protected readonly pagedIncomeRows = computed(() => this.ingresos()?.detalle ?? []);
+  protected readonly incomeFillers = computed(() => fillerRows(this.pagedIncomeRows().length, this.reportPageSize()));
+  protected readonly incomeTotal = computed(() => this.num(this.ingresos()?.totalesFiltrados.cobrado));
 
-  /** Total de "Pagos recibidos" sobre los registros filtrados. */
-  protected readonly incomeTotal = computed(() => this.filteredIncomeRows().reduce((t, r) => t + this.num(r.monto), 0));
-
-  protected readonly repairsSearch = debouncedSearch(this.pageResetKey, 'buscar_arreglos');
-  protected readonly repairRows = computed(() => this.arreglos()?.listado ?? []);
-  protected readonly filteredRepairRows = computed(() =>
-    filterRows(this.repairRows(), this.repairsSearch.term(), (r) => [
-      this.repairCode(r.numero_visible ?? r.id_arreglo),
-      r.nombre_completo,
-      r.descripcion,
-      r.nombre_estado,
-      this.statusLabels[this.statusKey(r.nombre_estado)],
-    ]),
-  );
+  protected readonly repairsSearch = debouncedSearch(this.searchResetKey, 'buscar_arreglos');
   protected readonly repairsPage = urlPage('pagina_arreglos', () => `${this.pageResetKey()}|${this.repairsSearch.term()}`);
-  protected readonly pagedRepairRows = computed(() => paginate(this.filteredRepairRows(), this.repairsPage(), REPORT_PAGE_SIZE));
-  protected readonly repairFillers = computed(() => fillerRows(this.pagedRepairRows().length, REPORT_PAGE_SIZE));
+  protected readonly pagedRepairRows = computed(() => this.arreglos()?.listado ?? []);
+  protected readonly repairFillers = computed(() => fillerRows(this.pagedRepairRows().length, this.reportPageSize()));
 
-  protected readonly clientsSearch = debouncedSearch(this.pageResetKey, 'buscar_clientes');
-  protected readonly clientRows = computed(() => this.clientes()?.resumenPorCliente ?? []);
-  protected readonly filteredClientRows = computed(() =>
-    filterRows(this.clientRows(), this.clientsSearch.term(), (r) => [r.nombre_completo]),
-  );
+  protected readonly clientsSearch = debouncedSearch(this.searchResetKey, 'buscar_clientes');
   protected readonly clientsPage = urlPage('pagina_clientes', () => `${this.pageResetKey()}|${this.clientsSearch.term()}`);
-  protected readonly pagedClientRows = computed(() => paginate(this.filteredClientRows(), this.clientsPage(), REPORT_PAGE_SIZE));
-  protected readonly clientFillers = computed(() => fillerRows(this.pagedClientRows().length, REPORT_PAGE_SIZE));
+  protected readonly pagedClientRows = computed(() => this.clientes()?.resumenPorCliente ?? []);
+  protected readonly clientFillers = computed(() => fillerRows(this.pagedClientRows().length, this.reportPageSize()));
 
-  /** Totales de "Resumen por cliente" sobre los clientes filtrados (no solo la página visible). */
-  protected readonly clientTotals = computed(() =>
-    this.filteredClientRows().reduce(
-      (t, r) => ({
-        repairs: t.repairs + this.num(r.total_arreglos),
-        billed: t.billed + this.num(r.total_facturado),
-        paid: t.paid + this.num(r.total_cobrado),
-        balance: t.balance + this.num(r.saldo),
-      }),
-      { repairs: 0, billed: 0, paid: 0, balance: 0 },
-    ),
-  );
+  /** Totales sobre todos los clientes filtrados, no solo la página visible. */
+  protected readonly clientTotals = computed(() => {
+    const t = this.clientes()?.totalesFiltrados;
+    return { repairs: this.num(t?.total_arreglos), billed: this.num(t?.total_facturado),
+      paid: this.num(t?.total_cobrado), balance: this.num(t?.saldo) };
+  });
+
+  /** Cada cambio solicita solo el informe visible. Las respuestas obsoletas se descartan. */
+  private readonly carga = effect(() => {
+    const categoria = this.categoria();
+    const tab = categoria === 'ajustes' ? this.activeTab() : 'summary';
+    const range = { desde: this.dateFrom(), hasta: this.dateTo(), agrupar: this.grouping() };
+    let detalle: DetallePaginado | undefined;
+    if (tab !== 'summary') {
+      const [page, search] = tab === 'income' ? [this.incomePage, this.incomeSearch]
+        : tab === 'repairs' ? [this.repairsPage, this.repairsSearch] : [this.clientsPage, this.clientsSearch];
+      detalle = { pagina: page(), porPagina: this.reportPageSize(), buscar: search.term() };
+    }
+    untracked(() => { void this.loadReports(categoria, tab, range, detalle); });
+  });
 
   // ---------- KPIs ----------
   protected readonly totals = computed(() => {
-    const t = this.resumen()?.totales;
+    const tab = this.activeTab();
+    const t = tab === 'income' ? this.ingresos()?.totalesPeriodo
+      : tab === 'repairs' ? this.arreglos()?.totalesPeriodo
+      : tab === 'clients' ? this.clientes()?.totalesPeriodo : this.resumen()?.totales;
     return {
       count: Number(t?.arreglos_periodo ?? 0),
       paid: Number(t?.cobrado ?? 0),
@@ -465,7 +437,7 @@ export class Reports implements OnInit {
 
   /** Recuadros de la pestaña Arreglos: los 4 estados conocidos, aunque tengan 0. */
   protected readonly statusCounts = computed(() => {
-    const counts = new Map(this.statusBreakdown().map((s) => [s.key, s.count]));
+    const counts = new Map(this.breakdown(this.arreglos()?.porEstado ?? []).map((s) => [s.key, s.count]));
     return REPAIR_STATUSES.map((status) => ({ status, count: counts.get(status) ?? 0 }));
   });
 

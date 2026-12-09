@@ -1,7 +1,10 @@
+import { preferenciaTamanoPagina } from '../../core/utils/tamano-pagina';
+import { inicialesCliente } from '../../core/utils/iniciales-cliente';
+import { EditarPrecio } from '../../shared/components/editar-precio/editar-precio';
 import { StatusBadge } from '../../shared/components/status-badge/status-badge';
 import { RepairStatus } from '../../core/models/repair.model';
 import { DateHolidaysDirective } from '../../shared/components/date-picker-dialog/date-holidays.directive';
-import { Pagination, PAGE_SIZE } from '../../shared/components/pagination/pagination';
+import { Pagination } from '../../shared/components/pagination/pagination';
 import { SearchBox } from '../../shared/components/search-box/search-box';
 import { SelectDropdown } from '../../shared/components/select-dropdown/select-dropdown';
 import { urlPage, urlParam } from '../../core/utils/url-state';
@@ -21,7 +24,7 @@ type Pago={id:string;monto:string;clase:string;fecha:string|null;metodo:string|n
 type Pedido={id:string;numero:string;cliente_id:number;cliente:string;producto:string;referencia:string;talla:string;modalidad:'talla'|'a_medida'|null;medida:string|null;fecha_medida:string|null;saldo:string|null;cantidad:number;valor:string|null;descuento:string|null;bono:string|null;observaciones:string|null;referido_por:string|null;estado:string;prevista:string|null;hora:string|null;entrega:string|null;pagos:Pago[];ingreso?:string|null;hora_entrega?:string|null;precio_unitario?:string|null;documento_numero?:string|null;documento_tipo?:'factura'|'remision'|null;pagado?:string;toma?:{dimensiones:Record<string,string|number|null>;observaciones:string|null}|null};
 type Producto={id:string;referencia:string;nombre:string;descripcion:string;precio:string|null};
 @Component({
- imports:[RouterLink, CurrencyPipe, DatePipe,BajaTrabajo,Time12Pipe,NgTemplateOutlet,DateHolidaysDirective,Pagination,SearchBox,SelectDropdown,StatusBadge],
+ imports:[EditarPrecio, RouterLink, CurrencyPipe, DatePipe,BajaTrabajo,Time12Pipe,NgTemplateOutlet,DateHolidaysDirective,Pagination,SearchBox,SelectDropdown,StatusBadge],
  templateUrl:'./pedidos.html',styleUrl:'./pedidos.css',
  host:{'(document:click)':'cerrarMenuEstado()', '(window:resize)':'cerrarMenuEstado()'}
 })
@@ -38,7 +41,8 @@ export class Pedidos {
  private readonly endpoint=this.id?this.base+'/clientes/'+this.id:this.base;
  protected readonly modalidad=signal<'talla'|'a_medida'>('talla');
  protected readonly medidas=signal<{id:string;fecha:string|null}[]>([]);
- protected readonly pageSize=PAGE_SIZE;
+ protected readonly preferenciaPagina = preferenciaTamanoPagina('pedidos');
+  protected readonly pageSize = this.preferenciaPagina.tamano;
  protected readonly pagina=this.id?signal(1):urlPage('pagina');
  protected readonly estadoFiltro=this.id?signal(''):urlParam('estado','',['','Pendiente','En confección','Listo','Entregado','Archivado','Dado de baja']);
  protected readonly consulta=this.id?signal(''):urlParam('buscar','');
@@ -56,7 +60,20 @@ export class Pedidos {
  private esperaBusqueda?:ReturnType<typeof setTimeout>;
  private solicitud=0;
 
- protected togglePedido(id:string){this.pedidoAbierto.update(actual=>actual===id?null:id);}
+ protected puedeEditarPrecio(p:Pedido){return !p.entrega && ['Pendiente','En confección','Listo'].includes(p.estado);}
+ protected readonly inicialesCliente=inicialesCliente;
+ protected readonly detalleActivo=computed(()=>this.pedidos().find(p=>p.id===this.pedidoAbierto())??null);
+ private anclaDetalle:HTMLElement|null=null;
+ protected abrirDetalle(p:Pedido,event?:Event,enfocarCerrar=true){
+  this.anclaDetalle=(event?.currentTarget as HTMLElement|null)??(document.activeElement as HTMLElement|null);
+  this.pedidoAbierto.set(p.id);
+  if(enfocarCerrar)afterNextRender(()=>document.getElementById('cerrar-detalle-pedido')?.focus(),{injector:this.injector});
+ }
+ protected cerrarDetalle(){
+  this.pedidoAbierto.set(null);
+  this.anclaDetalle?.focus();
+  this.anclaDetalle=null;
+ }
 
  protected estiloEstado(estado:string):RepairStatus|null{
   switch(estado){
@@ -113,7 +130,7 @@ export class Pedidos {
  }
  protected abrirMovimientoFila(p:Pedido,accion:'abono'|'entrega'):void{
   this.elegirAccion(p,accion);
-  this.pedidoAbierto.set(p.id);
+  this.abrirDetalle(p,undefined,false);
   const enfocar=()=>{
    const panel=document.getElementById('movimiento-pedido-'+p.id) as HTMLDetailsElement|null;
    if(!panel)return;
@@ -213,7 +230,7 @@ export class Pedidos {
   this.errorCarga.set(false);
   this.error.set('');
   const params:Record<string,string>={};
-  if(!this.id)params['pagina']=String(this.pagina());
+  if(!this.id){params['pagina']=String(this.pagina());params['porPagina']=String(this.pageSize());}
   if(desde)params['desde']=desde;
   if(this.fechaFiltro())params['fecha']=this.fechaFiltro();
   const pedido=this.enfocado();

@@ -1,3 +1,4 @@
+import { preferenciaTamanoPagina } from '../../core/utils/tamano-pagina';
 import { CurrencyPipe, DatePipe } from '@angular/common';
 import { HttpClient } from '@angular/common/http';
 import { Component, computed, effect, inject, signal, untracked } from '@angular/core';
@@ -27,7 +28,9 @@ export class PorCobrar {
   protected readonly vista=urlParam<Vista>('vistaCobro','todos',['todos','saldo','revisar']);
   protected readonly q=urlParam('buscarCobro','');
   protected readonly pagina=urlPage('paginaCobro',()=>[this.tipo(),this.vista(),this.q()]);
-  protected readonly filtro=computed(()=>({tipo:this.tipo(),vista:this.vista(),q:this.q(),pagina:this.pagina()}));
+  protected readonly preferenciaPagina = preferenciaTamanoPagina('por-cobrar');
+  protected readonly pageSize = this.preferenciaPagina.tamano;
+  protected readonly filtro=computed(()=>({tipo:this.tipo(),vista:this.vista(),q:this.q(),pagina:this.pagina(),porPagina:this.pageSize()}));
   protected readonly tipos=[{id:'todos',label:'Todos'},{id:'arreglo',label:'Arreglos'},{id:'pedido',label:'Pedidos'}] as const;
   protected readonly datos=signal<Datos|null>(null);
   protected readonly cargando=signal(false);

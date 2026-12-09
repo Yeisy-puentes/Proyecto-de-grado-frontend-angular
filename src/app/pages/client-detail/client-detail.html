@@ -30,7 +30,7 @@
             Nuevo arreglo
           </button>
           }
-          @if (access.canManage('pedidos')) { <button type="button" class="client-header__btn client-header__btn--solid" (click)="compras()?.abrirVenta()">
+          @if (access.canManage('pedidos')) { <button type="button" class="client-header__btn client-header__btn--solid" (click)="abrirVenta()">
             <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
             Agregar venta
           </button> }
@@ -84,7 +84,7 @@
           <dl class="balance-card__breakdown">
             <div>
               <dt>Arreglos <span class="balance-card__count">({{ balance.cantidadArreglos }} {{ balance.cantidadArreglos === 1 ? 'arreglo' : 'arreglos' }})</span></dt>
-              <dd>{{ balance.arreglos | cop }}</dd>
+              <dd>{{ resumenArreglos() ? (balance.arreglos | cop) : "No disponible" }}</dd>
             </div>
             @if (balance.canViewVentas) {
               <div>
@@ -100,39 +100,98 @@
               <button type="button" class="balance-card__detail-link" (click)="verArreglosConSaldo()">Ver historial de arreglos</button>
             }
             @if (balance.ventas !== null && balance.ventas > 0) {
-              <button type="button" class="balance-card__detail-link" (click)="compras()?.verPendientes()">Ver ventas con saldo</button>
+              <button type="button" class="balance-card__detail-link" (click)="verVentasConSaldo()">Ver ventas con saldo</button>
             }
           </div>
         </aside>
       </div>
     </div>
 
-    <!-- Historial de arreglos -->
-    <div class="card" id="history" #historyCard>
-      <div class="u-p-6 u-border-b">
-        <div class="u-flex u-items-center u-justify-between u-mb-6">
-          <app-encabezado-historial titulo="Historial de arreglos">
-            {{ filteredRepairs().length }} de {{ clientRepairs().length }} arreglos
-          </app-encabezado-historial>
+    <section class="card card-pad active-work" aria-labelledby="active-work-title">
+      <h3 id="active-work-title" class="u-text-lg u-font-bold u-text-dark">Trabajos activos</h3>
+      <p class="u-text-sm u-text-muted">Arreglos y pedidos pendientes de preparar o entregar.</p>
+      <div class="active-work__columns">
+        <div class="active-work__group" aria-label="Arreglos activos">
+          <h4>Arreglos @if (!errorActivos() && !cargandoActivos()) { <span>{{ totalArreglosActivos() }}</span> }</h4>
+          @if (cargandoActivos()) {
+            <p class="active-work__empty" role="status">Cargando arreglos activos…</p>
+          } @else if (errorActivos()) {
+            <p class="active-work__empty" role="alert">No se pudieron cargar los arreglos activos.</p>
+            <button type="button" class="btn btn--sm btn--outline" (click)="cargarArreglosActivos()">Reintentar</button>
+          } @else {
+          @for (r of arreglosActivosVisibles(); track r.id) {
+            <button type="button" class="active-work__row" (click)="abrirArregloDesdeResumen(r)">
+              <span class="active-work__detail"><strong>{{ r.code }}</strong> <span>{{ r.description || 'Arreglo' }}</span>
+                <small>{{ r.deliveryDate ? (fromDateKey(r.deliveryDate) | date: 'd MMM y') : 'Sin fecha prevista' }}@if (r.deliveryTime) { · {{ r.deliveryTime | time12 }}}</small>
+              </span>
+              <app-status-badge [status]="r.status" />
+            </button>
+          } @empty { <p class="active-work__empty">No hay arreglos activos.</p> }
+          @if (totalArreglosActivos() > 5) {
+            <app-pagination [total]="totalArreglosActivos()" [pageSize]="5" [page]="paginaArreglosActivos()" (pageChange)="cargarArreglosActivos($event)" />
+          }
+          }
         </div>
+        @if (access.canView('pedidos')) {
+          <div class="active-work__group active-work__group--orders" aria-label="Pedidos activos">
+            <h4>Pedidos @if (!errorPedidosActivos() && !cargandoPedidosActivos()) { <span>{{ totalPedidosActivos() }}</span> }</h4>
+            @if (cargandoPedidosActivos()) {
+              <p class="active-work__empty" role="status">Cargando pedidos…</p>
+            } @else if (errorPedidosActivos()) {
+              <p class="active-work__empty" role="alert">No se pudieron cargar los pedidos activos.</p>
+              <button type="button" class="btn btn--sm btn--outline" (click)="cargarPedidosActivos(paginaPedidosActivos())">Reintentar</button>
+            } @else {
+              @for (p of pedidosActivos(); track p.id) {
+                <a class="active-work__row" [routerLink]="['/clientes', client.id, 'pedidos']" [queryParams]="{ pedido: p.id }">
+                  <span class="active-work__detail"><strong>#{{ p.numero }}</strong> <span>{{ p.producto || 'Pedido' }}</span>
+                    <small>{{ p.modalidad === 'a_medida' ? 'A medida · ' : '' }}{{ p.prevista ? (fromDateKey(p.prevista) | date: 'd MMM y') : 'Sin fecha prevista' }}@if (p.hora) { · {{ p.hora | time12 }}}</small>
+                  </span>
+                  @if (p.estado === 'En confección') {
+                    <span class="active-work__sewing">En confección</span>
+                  } @else {
+                    <app-status-badge [status]="estadoPedido[p.estado]" />
+                  }
+                </a>
+              } @empty { <p class="active-work__empty">No hay pedidos activos.</p> }
+            }
+            <app-pagination [total]="totalPedidosActivos()" [pageSize]="tamanoPedidosActivos()" [elegirTamano]="true"
+              (pageSizeChange)="preferenciaPagina.elegir($event); cargarPedidosActivos(1)"
+              [page]="paginaPedidosActivos()" (pageChange)="cargarPedidosActivos($event)" />
+          </div>
+        }
+      </div>
+    </section>
+
+    <section class="card history-accordion" id="history" #historyCard>
+      <h3 class="history-accordion__title">
+        <button type="button" class="history-accordion__toggle" [attr.aria-expanded]="historialArreglosAbierto()" aria-controls="historial-arreglos-panel"
+          (click)="historialArreglosAbierto.update(invertirHistorial)">
+          <span>Historial de arreglos <small>{{ resumenArreglos()?.total ?? "–" }} arreglos</small></span><svg class="history-chevron" aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>
+        </button>
+      </h3>
+      <div id="historial-arreglos-panel" [hidden]="!historialArreglosAbierto()" class="history-accordion__body">
+      <div class="u-p-6 u-border-b">
 
         <!-- Filtros -->
         <div class="u-stack-4">
           <div class="u-flex u-items-center u-gap-2 u-font-medium filters-title">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"/></svg>
             <span>Filtros</span>
+            @if (exacto() !== null || conSaldo()) {
+              <button type="button" class="btn btn--sm btn--outline" (click)="limpiarFiltroEspecial()">Quitar filtro: {{ conSaldo() ? "con saldo" : "arreglo seleccionado" }}</button>
+            }
           </div>
           <div class="u-grid u-grid-cols-1 md:u-grid-cols-2 lg:u-grid-cols-4 u-gap-4">
             <div class="field">
               <label for="filter-search-id">Buscar por N° Arreglo</label>
               <div class="input-icon">
                 <svg class="icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
-                <input type="text" id="filter-search-id" class="input" placeholder="Ej: R001" [value]="searchId()" (input)="searchId.set($any($event.target).value)" />
+                <input type="text" id="filter-search-id" class="input" placeholder="Ej: R001" maxlength="100" [value]="searchId()" (input)="limpiarFiltroEspecial(); searchId.set($any($event.target).value)" />
               </div>
             </div>
             <div class="field">
               <label for="filter-status">Estado</label>
-              <select id="filter-status" class="select" [value]="statusFilter()" (change)="statusFilter.set($any($event.target).value)">
+              <select id="filter-status" class="select" [value]="statusFilter()" (change)="limpiarFiltroEspecial(); statusFilter.set($any($event.target).value)">
                 <option value="all">Todos</option>
                 <option value="pendiente">Pendiente</option>
                 <option value="en_proceso">En Taller</option>
@@ -143,11 +202,11 @@
             </div>
             <div class="field">
               <label for="filter-date-from">Desde</label>
-              <input type="date" appFestivos id="filter-date-from" class="input" [value]="dateFrom()" (change)="dateFrom.set($any($event.target).value)" />
+              <input type="date" appFestivos id="filter-date-from" class="input" [value]="dateFrom()" (change)="limpiarFiltroEspecial(); dateFrom.set($any($event.target).value)" />
             </div>
             <div class="field">
               <label for="filter-date-to">Hasta</label>
-              <input type="date" appFestivos id="filter-date-to" class="input" [value]="dateTo()" (change)="dateTo.set($any($event.target).value)" />
+              <input type="date" appFestivos id="filter-date-to" class="input" [value]="dateTo()" (change)="limpiarFiltroEspecial(); dateTo.set($any($event.target).value)" />
             </div>
           </div>
         </div>
@@ -155,6 +214,13 @@
 
       <!-- Lista de arreglos (alto fijo de una página en tableta y computador) -->
       <div #historyList class="history-list" [style.min-height.px]="historyMinHeight() || null">
+        @if (historyLoading()) {
+          <p class="empty-state" role="status">Cargando historial…</p>
+        } @else if (historyError()) {
+          <div class="empty-state" role="alert">No se pudo cargar el historial.
+            <button type="button" class="btn btn--sm btn--outline" (click)="recargarHistorial()">Reintentar</button>
+          </div>
+        } @else {
         @for (repair of pagedRepairs(); track repair.id) {
           <div class="repair-item" [id]="'repair-' + repair.id">
             <div class="u-p-6 repair-row" (click)="toggleExpanded(repair)">
@@ -190,9 +256,9 @@
                 </div>
                 <button type="button" class="btn btn--sm repair-toggle"
                     [attr.aria-expanded]="expandedId() === repair.id" [attr.aria-controls]="'repair-panel-' + repair.id"
-                    [attr.aria-label]="(expandedId() === repair.id ? 'Ocultar detalle de ' : (canWorkOnRepair(repair) ? 'Ver acciones de ' : 'Ver detalle de ')) + repair.code"
+                    [attr.aria-label]="(expandedId() === repair.id ? 'Ocultar detalle de ' : ((canWorkOnRepair(repair) || canRegisterPayment(repair)) ? 'Ver acciones de ' : 'Ver detalle de ')) + repair.code"
                     (click)="$event.stopPropagation(); toggleExpanded(repair)">
-                  {{ expandedId() === repair.id ? 'Ocultar' : (canWorkOnRepair(repair) ? 'Ver acciones' : 'Ver detalle') }}
+                  {{ expandedId() === repair.id ? 'Ocultar' : ((canWorkOnRepair(repair) || canRegisterPayment(repair)) ? 'Ver acciones' : 'Ver detalle') }}
                   <svg class="repair-toggle__arrow" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>
                 </button>
               </div>
@@ -231,6 +297,8 @@
                   </app-repair-payment-panel>
                 }
 
+                <app-editar-precio tipo="arreglo" [referencia]="repair.id" [actual]="repair.cost"
+  [activo]="!repair.estadoVisible && !repair.fechaRealEntrega && (repair.status === 'pendiente' || repair.status === 'en_proceso' || repair.status === 'listo')" (aplicado)="refrescarPrecio(repair.id)" />
                 <div class="payments-history u-mt-4">
                   <h5 class="u-text-sm u-font-semibold u-mb-2 payment-box__label">Pagos registrados</h5>
                   @for (payment of payments(); track payment.id) {
@@ -266,15 +334,29 @@
         } @empty {
           <p class="empty-state">No hay arreglos que coincidan con los filtros.</p>
         }
+        }
       </div>
 
-      @if (filteredRepairs().length > 0) {
+      @if (!historyLoading() && !historyError() && historyTotal() > 0) {
         <div class="history-pagination">
-          <app-pagination [total]="filteredRepairs().length" [pageSize]="historyPageSize" [(page)]="historyPage" [scrollAnchor]="historyCard" />
+          <app-pagination [total]="historyTotal()" [pageSize]="historyPageSize()" [page]="historyActual()" (pageChange)="historyPage.set($event)" [elegirTamano]="true" (pageSizeChange)="preferenciaHistorial.elegir($event)" [scrollAnchor]="historyCard" />
         </div>
       }
-    </div>
-    @if (access.canView('pedidos')) { <app-historial-compras #comprasCliente [cliente]="client.id" [pedidoSaldo]="pedidoSaldo()" /> }
+      </div>
+    </section>
+    @if (access.canView('pedidos')) {
+      <section class="card history-accordion">
+        <h3 class="history-accordion__title" id="titulo-compras">
+          <button type="button" class="history-accordion__toggle" [attr.aria-expanded]="historialVentasAbierto()" aria-controls="historial-ventas-panel"
+            (click)="historialVentasAbierto.update(invertirHistorial)">
+            <span>Historial de ventas</span><svg class="history-chevron" aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>
+          </button>
+        </h3>
+        <div id="historial-ventas-panel" [hidden]="!historialVentasAbierto()" class="history-accordion__body">
+          <app-historial-compras #comprasCliente [cliente]="client.id" [pedidoSaldo]="pedidoSaldo()" [mostrarEncabezado]="false" [detalleAbierto]="historialVentasAbierto()" (ventaRegistrada)="cargarPedidosActivos()" />
+        </div>
+      </section>
+    }
   } @else if (loading()) {
     <div class="card card-pad empty-state">
       <p>Cargando cliente...</p>

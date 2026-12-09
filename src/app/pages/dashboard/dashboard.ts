@@ -1,17 +1,27 @@
 import { DatePipe, NgTemplateOutlet } from '@angular/common';
 import { HttpClient } from '@angular/common/http';
-import { Component, DestroyRef, OnInit, afterNextRender, computed, inject, signal } from '@angular/core';
+import { Component, OnInit, computed, effect, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 import { environment } from '../../../environments/environment';
 import { AuthService } from '../../core/auth/auth.service';
 import { hoyColombia } from '../../core/utils/calendario-colombia';
-import { fromDateKey, toDateKey } from '../../core/utils/date.utils';
+import { fromDateKey } from '../../core/utils/date.utils';
 import { urlPage, urlParam } from '../../core/utils/url-state';
-import { Pagination, paginate } from '../../shared/components/pagination/pagination';
+import { Pagination } from '../../shared/components/pagination/pagination';
 import { StatusBadge } from '../../shared/components/status-badge/status-badge';
 import { Time12Pipe } from '../../shared/pipes/time12.pipe';
-import { EntregaDashboard, GrupoEntrega, TipoEntrega, agruparEntregas, contarEntregas } from './entregas-dashboard';
+import { Pagina } from '../../core/models/paginacion.model';
+import { preferenciaTamanoPagina } from '../../core/utils/tamano-pagina';
+import { EntregaDashboard, GrupoEntrega, TipoEntrega } from './entregas-dashboard';
+
+type Conteo = {arreglos:number; pedidos:number};
+type GrupoDetalle = GrupoEntrega|'proximas';
+type Resumen = {resumen:Record<GrupoDetalle,Conteo>;verPedidos:boolean;hoy:string;manana:string};
+type Detalle = Pagina<EntregaDashboard>;
+type EstadoDetalle = {data:Detalle|null;loading:boolean;error:boolean};
+
+const sinDetalle: EstadoDetalle = {data:null, loading:false,error:false};
 
 const GROUPS = [
   {id:'hoy',title:'Pendientes de hoy',clase:'orange',tag:'Prioridad',icono:'◷',empty:'No hay entregas pendientes para hoy.'},
@@ -32,31 +42,48 @@ export class Dashboard implements OnInit {
   protected readonly loading = signal(true);
   protected readonly error = signal(false);
   protected readonly verPedidos = signal(false);
-  private readonly entregas = signal<EntregaDashboard[]>([]);
+  private readonly resumen = signal<Resumen|null>(null);
   protected readonly fromDateKey = fromDateKey;
-  protected readonly contar = contarEntregas;
   protected readonly grupos = GROUPS;
 
-  private readonly todayKey = hoyColombia();
-  protected readonly today = fromDateKey(this.todayKey);
-  protected readonly tomorrow = new Date(this.today.getFullYear(), this.today.getMonth(), this.today.getDate() + 1);
-  private readonly tomorrowKey = toDateKey(this.tomorrow);
+  protected readonly today = computed(() => fromDateKey(this.resumen()?.hoy ?? hoyColombia()));
+  protected readonly tomorrow = computed(() => {
+    const manana = this.resumen()?.manana;
+    if (manana) return fromDateKey(manana);
+    const hoy = this.today();
+    return new Date(hoy.getFullYear(), hoy.getMonth(), hoy.getDate() + 1);
+  });
 
-  protected readonly compact = signal(false);
-  protected readonly compactPageSize = 5;
+  private readonly pagePreference = preferenciaTamanoPagina('dashboard-entregas');
+  protected readonly pageSize = this.pagePreference.tamano;
+  protected cambiarTamano(n: number) {
+    this.page.set(1);
+    this.upcomingPage.set(1);
+    this.pagePreference.elegir(n);
+  }
   protected readonly page = urlPage('pagina');
   protected readonly upcomingPage = urlPage('proximas');
-  protected readonly activeGroup = urlParam<GrupoEntrega>('grupo', 'hoy', ['hoy','manana','listos','atrasadas']);
+  protected readonly activeGroup = urlParam<GrupoEntrega|'cerrado'>('grupo', 'cerrado', ['cerrado','hoy','manana','listos','atrasadas']);
+  protected readonly upcomingOpen = urlParam<'si'|'no'>('verProximas', 'no', ['si','no']);
   protected readonly tipo = urlParam<TipoEntrega|'todos'>('tipo', 'todos', ['todos','arreglo','pedido']);
+  protected readonly activeDetail = signal<EstadoDetalle>(sinDetalle);
+  protected readonly upcomingDetail = signal<EstadoDetalle>(sinDetalle);
+  private readonly intentos = signal(0);
+  protected readonly activeList = computed(() => GROUPS.find(g=>g.id===this.activeGroup()));
 
   constructor() {
-    const destroyRef = inject(DestroyRef);
-    afterNextRender(() => {
-      const mq = window.matchMedia('(max-width: 1023px)');
-      const update = (): void => this.compact.set(mq.matches);
-      update();
-      mq.addEventListener('change', update);
-      destroyRef.onDestroy(() => mq.removeEventListener('change', update));
+    effect(onCleanup => {
+      const group = this.activeGroup();
+      const estado = this.activeDetail;
+      if (group === 'cerrado' || !this.resumen()) return estado.set(sinDetalle);
+      const sub = this.cargarDetalle(group, this.page(), estado);
+      onCleanup(() => sub.unsubscribe());
+    });
+    effect(onCleanup => {
+      const estado = this.upcomingDetail;
+      if (this.upcomingOpen() !== 'si' || !this.resumen()) return estado.set(sinDetalle);
+      const sub = this.cargarDetalle('proximas', this.upcomingPage(), estado);
+      onCleanup(() => sub.unsubscribe());
     });
   }
 
@@ -66,46 +93,57 @@ export class Dashboard implements OnInit {
     this.loading.set(true);
     this.error.set(false);
     try {
-      const r = await firstValueFrom(this.http.get<{arreglos:EntregaDashboard[];pedidos:EntregaDashboard[];verPedidos:boolean}>(
-        environment.apiUrl + '/dashboard-entregas'));
+      const r = await firstValueFrom(this.http.get<Resumen>(environment.apiUrl + '/dashboard-entregas/resumen'));
       this.verPedidos.set(r.verPedidos);
       if (!r.verPedidos && this.tipo()==='pedido') this.tipo.set('todos');
-      this.entregas.set([...r.arreglos,...r.pedidos]);
+      this.resumen.set(r);
     } catch {
-      this.entregas.set([]);
+      this.resumen.set(null);
       this.error.set(true);
     } finally {
       this.loading.set(false);
     }
   }
 
-  protected readonly groups = computed(() => agruparEntregas(this.entregas(), this.todayKey, this.tomorrowKey));
+  protected reintentarDetalle() { this.intentos.update(x=>x+1); }
+
+  private cargarDetalle(grupo: GrupoDetalle, pagina: number, estado: typeof this.activeDetail) {
+    this.intentos();
+    estado.set({data:null,loading:true,error:false});
+    return this.http.get<Detalle>(environment.apiUrl + '/dashboard-entregas/detalle', {
+      params: { grupo, tipo: this.tipo(), pagina, porPagina: this.pageSize() },
+    }).subscribe({
+      next: data => estado.set({data,loading:false,error:false}),
+      error: () => estado.set({data:null,loading:false,error:true}),
+    });
+  }
+
+  protected conteo(grupo: GrupoDetalle) {
+    return this.resumen()?.resumen[grupo] ?? {arreglos:0,pedidos:0};
+  }
+
+  protected total(grupo: GrupoDetalle, filtrado = false) {
+    const c = this.conteo(grupo);
+    const tipo = filtrado ? this.tipo() : 'todos';
+    return (tipo !== 'pedido' ? c.arreglos : 0) + (tipo !== 'arreglo' ? c.pedidos : 0);
+  }
 
   protected selectGroup(group: GrupoEntrega) {
-    this.activeGroup.set(group);
+    this.activeGroup.set(this.activeGroup() === group ? 'cerrado' : group);
     this.page.set(1);
   }
 
+  protected alternarProximas() {
+    this.upcomingOpen.set(this.upcomingOpen() === 'si' ? 'no' : 'si');
+    this.upcomingPage.set(1);
+  }
+
   protected selectType(tipo: TipoEntrega|'todos') {
+    if (tipo === this.tipo()) return;
     this.tipo.set(tipo);
     this.page.set(1);
     this.upcomingPage.set(1);
   }
-
-  private filtrar(items: EntregaDashboard[]) {
-    const tipo = this.tipo();
-    return tipo==='todos' ? items : items.filter(e=>e.tipo===tipo);
-  }
-
-  protected readonly activeList = computed(() => {
-    const group = this.activeGroup();
-    return { ...GROUPS.find(g=>g.id===group)!, items: this.filtrar(this.groups()[group]) };
-  });
-  protected readonly visibleItems = computed(() => this.compact()
-    ? paginate(this.activeList().items, this.page(), this.compactPageSize) : this.activeList().items);
-  protected readonly upcomingDeliveries = computed(() => this.filtrar(this.groups().proximas));
-  protected readonly visibleUpcoming = computed(() => this.compact()
-    ? paginate(this.upcomingDeliveries(), this.upcomingPage(), this.compactPageSize) : this.upcomingDeliveries());
 
   protected ruta(e: EntregaDashboard, agenda: boolean) {
     if (e.tipo==='pedido' && this.acceso.canView('pedidos')) return ['/clientes',e.clienteId,'pedidos'];

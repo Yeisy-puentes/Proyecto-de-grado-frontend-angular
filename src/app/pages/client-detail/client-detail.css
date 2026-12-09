@@ -309,3 +309,25 @@
 
  .balance-card__links { display:flex; flex-wrap:wrap; gap:.2rem .85rem; margin-top:.25rem; }
 .balance-card__detail-link { background:none; border:0; padding:0; cursor:pointer; color:var(--color-brand-blue); text-decoration:underline; font-weight:650; font-size:.875rem; }
+
+.active-work__columns { display:grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,19rem),1fr)); gap:1.25rem; margin-top:1rem; }
+.active-work__group { border:1px solid var(--color-slate-200); border-radius:.75rem; padding:.75rem; min-width:0; }
+.active-work__group h4 { font-weight:700; color:var(--color-brand-navy-dark); margin:0 0 .45rem; display:flex; align-items:center; gap:.55rem; }
+.active-work__group h4 span { font-size:.75rem; background:#eaf1ff; padding:.12rem .45rem; border-radius:.7rem; }
+.active-work__group--orders h4 { color:#5b21b6; }
+.active-work__group--orders h4 span,.active-work__sewing { background:#f3e8ff; color:#5b21b6; }
+.active-work__sewing { font-size:.72rem; font-weight:700; padding:.25rem .5rem; border-radius:1rem; white-space:nowrap; }
+.active-work__row { display:flex; width:100%; justify-content:space-between; align-items:center; gap:.65rem; border:0; border-top:1px solid var(--color-slate-200); background:transparent; padding:.65rem .35rem; color:inherit; text-align:left; cursor:pointer; text-decoration:none; font:inherit; }
+.active-work__row:hover { background:#f4f7ff; }
+.active-work__detail { display:grid; gap:.15rem; min-width:0; overflow-wrap:anywhere; }
+.active-work__detail strong { color:var(--color-brand-navy-dark); }
+.active-work__detail small,.active-work__empty { color:var(--color-slate-600); font-size:.85rem; }
+.history-accordion__title { margin:0; }
+.history-accordion__toggle { width:100%; display:flex; justify-content:space-between; align-items:center; gap:.75rem; text-align:left; font:inherit; font-weight:700; color:var(--color-brand-navy-dark); background:transparent; padding:1rem 1.25rem; border:0; cursor:pointer; }
+.history-accordion__toggle:hover { background:#f4f7ff; }
+.history-accordion__toggle small { display:block; margin-top:.16rem; font-weight:400; color:var(--color-slate-600); }
+.history-chevron { flex:none; transition:transform .18s; }
+.history-accordion__toggle[aria-expanded="true"] .history-chevron { transform:rotate(180deg); }
+.history-accordion__body { border-top:1px solid var(--color-slate-200); }
+.history-accordion__body[hidden] { display:none; }
+.history-accordion__body > app-historial-compras { display:block; }

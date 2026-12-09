@@ -66,7 +66,7 @@
     }
   </div>
 
-  <app-pagination [total]="filteredClients().length" [pageSize]="pageSize()" [(page)]="page" />
+  <app-pagination [total]="paginacion()?.totalRegistros ?? 0" [pageSize]="pageSize()" [elegirTamano]="true" (pageSizeChange)="page.set(1); preferenciaPagina.elegir($event)" [(page)]="page" />
 </div>
 
 <!-- ============ MODAL: Editar Cliente ============ -->
