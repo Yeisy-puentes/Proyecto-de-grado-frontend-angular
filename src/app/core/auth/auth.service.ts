@@ -1,3 +1,4 @@
+import { inicialesCliente } from '../utils/iniciales-cliente';
 import { HttpClient } from '@angular/common/http';
 import { Injectable, PLATFORM_ID, computed, inject, signal } from '@angular/core';
 import { isPlatformBrowser } from '@angular/common';
@@ -20,7 +21,7 @@ export class AuthService {
 
   readonly token = this.tokenState.asReadonly();
   readonly user = this.userState.asReadonly();
-  readonly userInitial = computed(() => this.userState()?.nombre_completo.charAt(0).toUpperCase() ?? '?');
+  readonly userInitial = computed(() => inicialesCliente(this.userState()?.nombre_completo ?? ''));
 
   async login(correo: string, contrasena: string): Promise<void> {
     const res = await firstValueFrom(
@@ -30,6 +31,65 @@ export class AuthService {
     this.userState.set(res.usuario);
     this.write(TOKEN_KEY, res.token);
     this.write(USER_KEY, JSON.stringify(res.usuario));
+  }
+
+  canView(screen: string): boolean {
+    return this.level(screen, 'ver');
+  }
+
+  canManage(screen: string): boolean {
+    return this.level(screen, 'gestionar');
+  }
+
+  private level(screen: string, action: string): boolean {
+    const u = this.userState();
+    return !!u && (u.nombre_rol === 'Superadministrador' || !!u.permisos?.includes(screen + ':' + action));
+  }
+
+  home(): string {
+    return ['/dashboard', '/arreglos', '/agenda', '/clientes', '/informes', '/pedidos', '/productos', '/series-documentos'].find(path => this.canView(path.slice(1))) ?? '/sin-acceso';
+  }
+
+  async refreshAccess(): Promise<boolean> {
+    const current = this.tokenState();
+    try {
+      const user = await firstValueFrom(this.http.get<ApiUsuario>(environment.apiUrl + '/auth/me'));
+      if (current !== this.tokenState()) return false;
+      this.userState.set(user);
+      this.write(USER_KEY, JSON.stringify(user));
+      return true;
+    } catch {
+      if (current === this.tokenState()) {
+        this.userState.set(null);
+        this.remove(USER_KEY);
+      }
+      return false;
+    }
+  }
+
+  private readonly guardadosPaginacion = new Map<string, Promise<boolean>>();
+
+  guardarTamanoPagina(vista: string, porPagina: number): Promise<boolean> {
+    const token = this.token();
+    const usuario = this.user()?.sub;
+    if (!token || usuario == null) return Promise.resolve(false);
+    const clave = usuario + ':' + vista;
+    const anterior = this.guardadosPaginacion.get(clave) ?? Promise.resolve(true);
+    const siguiente = anterior.then(async () => {
+      if (token !== this.token() || usuario !== this.user()?.sub) return false;
+      try {
+        await firstValueFrom(this.http.put(environment.apiUrl + '/preferencias/paginacion/' + encodeURIComponent(vista), {porPagina}));
+        const actual = this.user();
+        if (token !== this.token() || actual?.sub !== usuario) return false;
+        const actualizado = {...actual, preferenciasPaginacion: {...actual.preferenciasPaginacion, [vista]: porPagina}};
+        this.userState.set(actualizado);
+        this.write(USER_KEY, JSON.stringify(actualizado));
+        return true;
+      } catch { return false; }
+    });
+    this.guardadosPaginacion.set(clave, siguiente);
+    void siguiente.then(() => {if(this.guardadosPaginacion.get(clave)===siguiente)this.guardadosPaginacion.delete(clave);});
+    return siguiente;
   }
 
   /** Pide el enlace de recuperación (el backend responde igual exista o no el correo). */

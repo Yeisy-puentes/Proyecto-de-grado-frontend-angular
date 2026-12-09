@@ -169,3 +169,16 @@
   .dp-title__chevron,
   .dp-day { transition: none; }
 }
+
+.dp-day{position:relative}
+.dp-day.is-holiday:not(.is-selected){color:#a3272e;background:#fff2f3}
+.dp-day.is-holiday:not(.is-selected):hover{background:#ffe2e5}
+.dp-holiday-dot,.dp-legend span{width:.32rem;height:.32rem;border-radius:50%;background:currentColor}
+.dp-holiday-dot{position:absolute;bottom:.25rem;left:calc(50% - .16rem)}
+.dp-legend{display:flex;align-items:center;gap:.4rem;margin:.65rem 0 0;color:#92232b;font-size:var(--font-size-xs)}
+.dp-day[aria-disabled=true],.dp-btn:disabled{opacity:.42;cursor:not-allowed}
+:host(.dp-centered) .dp-backdrop{z-index:1000;background:rgb(15 23 42 / .4)}
+:host(.dp-centered) .dp-panel{
+ position:fixed;z-index:1001;top:50%;left:50%;right:auto;width:min(340px,calc(100vw - 24px));max-height:calc(100dvh - 20px);
+ overflow:auto;overscroll-behavior:contain;transform:translate(-50%,-50%);animation:none;
+}

@@ -1,43 +1,8 @@
 :host { display: block; }
 
-/*
- * Pantallas grandes: el dashboard ocupa exactamente el alto disponible (sin scroll de página).
- * La fila de abajo toma el espacio que sobra y la lista de entregas se desplaza dentro de su tarjeta.
- * Por debajo de 1024px todo va en una columna, la página baja normal y la lista se pagina.
- */
-@media (min-width: 1024px) {
-  :host { height: 100%; }
-  .dash {
-    height: 100%;
-    display: flex;
-    flex-direction: column;
-  }
-  .dash-main {
-    flex: 1 1 0%;
-    min-height: 18rem;
-    grid-template-rows: minmax(0, 1fr);
-  }
-  .list-card {
-    display: flex;
-    flex-direction: column;
-    min-height: 0;
-  }
-  .list-card .delivery-list {
-    flex: 1 1 0%;
-    min-height: 0;
-    overflow-y: auto;
-    padding-right: 0.25rem;
-    margin-right: -0.25rem;
-    /* Desvanecido abajo para indicar que hay más elementos al desplazar. */
-    mask-image: linear-gradient(to bottom, #000 calc(100% - 1.5rem), transparent);
-    scrollbar-width: thin;
-    scrollbar-color: var(--color-slate-200, #e2e8f0) transparent;
-  }
-  .list-card .delivery-list::after {
-    content: '';
-    flex: 0 0 1rem; /* deja aire para que el último elemento no quede bajo el desvanecido */
-  }
-}
+/* La página se desplaza de forma natural: cada página de resultados muestra
+ * todas sus filas sin un segundo scroll dentro de la tarjeta. */
+.dash-main { align-items: start; }
 
 /* ---- Tarjetas de arriba (clic = cambia la lista principal) ---- */
 .stat-card--button {
@@ -224,3 +189,14 @@
 @media (min-width: 768px) {
   .stat-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
+
+/* Identificación por tipo sin perder las categorías de entrega. */
+.dash .stat-grid { grid-template-columns: repeat(2, minmax(0,1fr)); }
+.dash .stat-grid > :last-child { grid-column: auto; }
+.dash .stat-card__icon { font-weight: 750; font-size: 1.45rem; }
+.dash-counts,.dash-filtros { display: flex; gap: .4rem; flex-wrap: wrap; }
+.dash-tipo { display: inline-block; margin-inline-end: .2rem; padding: .15rem .45rem; border-radius: .4rem; font-size: .75rem; font-weight: 650; }
+.dash-tipo--arreglo { background: #dbeafe; color: #1e40af; }
+.dash-tipo--pedido { background: #ede9fe; color: #5b21b6; }
+.dash-filtros button[aria-pressed=true] { background: #1e3a8a; color: #fff; border-color: #1e3a8a; }
+@media (min-width: 1024px) { .dash .stat-grid { grid-template-columns: repeat(4,minmax(0,1fr)); } }

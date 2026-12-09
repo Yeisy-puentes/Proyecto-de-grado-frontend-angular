@@ -84,3 +84,9 @@ Angular CLI does not come with an end-to-end testing framework by default. You c
 ## Additional Resources
 
 For more information on using the Angular CLI, including detailed command references, visit the [Angular CLI Overview and Command Reference](https://angular.dev/tools/cli) page.
+
+## Interfajas en BlueHosting (8 de diciembre de 2026)
+
+`ng build --configuration azure,bluehosting` compila el frontend estático para servirlo en el mismo dominio que el backend, usando `/api`. La configuración original de Azure conserva su URL.
+
+Esta versión incorpora agenda con arreglos y confecciones, historial de compras y medidas por cliente, gestión de pedidos y catálogo, series de facturas y remisiones, e informes separados. Los accesos de Pedidos, Productos y Facturas y remisiones se asignan de manera independiente. Solo Superadministrador gestiona Usuarios y Roles.

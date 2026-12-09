@@ -194,3 +194,8 @@
 
 /* Pestaña Clientes: sin filas, la paginación no dibuja nada; se oculta para no dejar su margen como hueco al final */
 .report-panel--clients > app-pagination:empty { display: none; }
+
+.report-areas{display:flex;gap:var(--space-2);padding:var(--space-2);width:fit-content;max-width:100%}
+.report-areas .report-tab{min-height:44px;justify-content:center;text-align:center}
+.report-areas .report-tab:focus-visible{outline:2px solid var(--color-brand-blue);outline-offset:2px}
+@media(max-width:767px){.report-areas{width:100%}.report-areas .report-tab{flex:1 1 0}}

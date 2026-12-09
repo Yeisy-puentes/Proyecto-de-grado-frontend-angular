@@ -1,7 +1,7 @@
 import { ApiArreglo, ApiPago } from './api.model';
 import { toDateKey } from '../utils/date.utils';
 
-export type RepairStatus = 'pendiente' | 'en_proceso' | 'listo' | 'entregado';
+export type RepairStatus = 'pendiente' | 'en_proceso' | 'listo' | 'entregado' | 'dado_de_baja';
 
 export type PaymentMethod = 'efectivo' | 'transferencia' | 'nequi' | 'daviplata' | 'tarjeta' | 'otro';
 
@@ -9,6 +9,10 @@ export interface Repair {
   id: number;
   /** Código visible: R001, R002... */
   code: string;
+  numero?: string;
+  ultimoMetodo?: string | null;
+  estadoVisible?:string|null;
+  fechaRealEntrega?:string|null;
   clientId: number;
   clientName: string;
   clientCedula: string;
@@ -27,14 +31,13 @@ export interface Repair {
   cost: number;
   paid: number;
   balance: number;
+  saldoConocido: boolean;
 }
 
 export interface RepairFormData {
   clientId: number;
   description: string;
   status: RepairStatus;
-  receivedDate: string;
-  receivedTime: string;
   deliveryDate: string;
   deliveryTime: string;
   cost: number;
@@ -45,8 +48,8 @@ export interface Payment {
   repairId: number;
   amount: number;
   /** yyyy-MM-dd */
-  date: string;
-  method: PaymentMethod;
+  date: string | null;
+  method: PaymentMethod | null;
   methodLabel: string;
 }
 
@@ -58,6 +61,7 @@ export const STATUS_LABELS: Record<RepairStatus, string> = {
   en_proceso: 'En Taller',
   listo: 'Listo',
   entregado: 'Entregado',
+  dado_de_baja: 'Dado de baja',
 };
 
 /** Colores usados en las gráficas de informes. */
@@ -66,6 +70,7 @@ export const STATUS_COLORS: Record<RepairStatus, string> = {
   en_proceso: '#3b82f6',
   listo: '#10b981',
   entregado: '#6366f1',
+  dado_de_baja: '#64748b',
 };
 
 export const PAYMENT_METHODS: { value: PaymentMethod; label: string }[] = [
@@ -101,28 +106,34 @@ export function toKey(name: string): string {
     .replace(/\s+/g, '_');
 }
 
-export function repairCode(id: number): string {
+export function repairCode(id: string | number): string {
   return `R${String(id).padStart(3, '0')}`;
 }
 
 export function mapRepair(api: ApiArreglo): Repair {
+  const status = toKey(api.nombre_estado);
   return {
     id: api.id_arreglo,
-    code: repairCode(api.id_arreglo),
+    code: repairCode(api.numero_visible ?? api.id_arreglo),
+    numero: String(api.numero_visible ?? api.id_arreglo),
+    ultimoMetodo: api.ultimo_metodo,
+    estadoVisible: api.estado_visible,
+    fechaRealEntrega: api.fecha_real_entrega,
     clientId: api.id_cliente,
     clientName: api.nombre_completo,
     clientCedula: api.cedula ?? '',
     clientPhone: api.telefono ?? '',
     description: api.descripcion ?? '',
     statusId: api.id_estado,
-    status: toKey(api.nombre_estado) as RepairStatus,
-    receivedDate: toDateKey(api.fecha_ingreso),
+    status: (status === 'en_taller' ? 'en_proceso' : status) as RepairStatus,
+    receivedDate: api.fecha_ingreso ? toDateKey(api.fecha_ingreso) : '',
     receivedTime: api.hora_ingreso ? api.hora_ingreso.slice(0, 5) : null,
     deliveryDate: api.fecha_entrega ? toDateKey(api.fecha_entrega) : null,
     deliveryTime: api.hora_entrega ? api.hora_entrega.slice(0, 5) : null,
-    cost: Number(api.valor),
-    paid: Number(api.pagado),
-    balance: Number(api.saldo_pendiente),
+    cost: Number(api.valor ?? 0),
+    paid: Number(api.pagado ?? 0),
+    saldoConocido: api.saldo_pendiente != null,
+    balance: Number(api.saldo_pendiente ?? 0),
   };
 }
 
@@ -131,8 +142,8 @@ export function mapPayment(api: ApiPago): Payment {
     id: api.id_pago,
     repairId: api.id_arreglo,
     amount: Number(api.monto),
-    date: toDateKey(api.fecha_pago),
-    method: toKey(api.tipo_pago) as PaymentMethod,
-    methodLabel: api.tipo_pago,
+    date: api.fecha_pago ? toDateKey(api.fecha_pago) : null,
+    method: api.id_tipo_pago != null && api.tipo_pago ? toKey(api.tipo_pago) as PaymentMethod : null,
+    methodLabel: api.tipo_pago || 'Sin método registrado',
   };
 }

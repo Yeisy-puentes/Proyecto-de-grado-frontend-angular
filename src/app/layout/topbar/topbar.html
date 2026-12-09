@@ -7,6 +7,7 @@
   </div>
 
   <div class="topbar__right">
+    @if(auth.canView('agenda')) {
     <div class="notif" [class.is-open]="notifOpen()">
       <button class="notif__btn" type="button" aria-label="Notificaciones" (click)="toggleNotif()">
         <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg>
@@ -62,6 +63,7 @@
       </div>
     </div>
 
+    }
     <div class="user-menu" [class.is-open]="userMenuOpen()">
       <button
         class="topbar__user"
@@ -74,7 +76,7 @@
           <p class="topbar__user-name">{{ auth.user()?.nombre_completo }}</p>
           <p class="topbar__user-role">{{ auth.user()?.nombre_rol }}</p>
         </div>
-        <div class="avatar">{{ auth.userInitial() }}</div>
+        <div class="avatar" aria-hidden="true">{{ auth.userInitial() }}</div>
         <svg class="topbar__user-chevron" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>
       </button>
 

@@ -7,10 +7,11 @@ export interface Client {
   email: string;
   phone: string;
   address: string;
+  modifiedAt?: number;
 }
 
 /** Datos del formulario de cliente (sin id, lo asigna el backend). */
-export type ClientFormData = Omit<Client, 'id'>;
+export type ClientFormData = Omit<Client, 'id' | 'modifiedAt'>;
 
 export function mapClient(api: ApiCliente): Client {
   return {
@@ -20,6 +21,7 @@ export function mapClient(api: ApiCliente): Client {
     email: api.correo ?? '',
     phone: api.telefono ?? '',
     address: api.direccion ?? '',
+    modifiedAt: Number(api.modificacion_us ?? 0) || 0,
   };
 }
 

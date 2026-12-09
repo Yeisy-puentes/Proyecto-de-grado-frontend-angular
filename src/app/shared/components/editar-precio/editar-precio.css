@@ -1,0 +1,37 @@
+:host { display: block; }
+.precio-trigger {
+  min-height: 44px;
+  padding: .5rem .85rem;
+  color: var(--color-brand-navy-dark);
+  background: var(--color-blue-50, #eff6ff);
+  border-color: var(--color-blue-200, #bfdbfe);
+  font-weight: var(--font-weight-semibold, 600);
+  font-size: var(--font-size-sm);
+}
+.precio-trigger:hover {
+  background: var(--color-blue-100, #dbeafe);
+  border-color: var(--color-brand-blue);
+}
+.btn:focus-visible, .price-actions button:focus-visible {
+  outline: 2px solid var(--color-brand-blue);
+  outline-offset: 2px;
+}
+.precio-panel {
+  padding: 1.25rem;
+}
+.precio-panel label > span { color: var(--color-brand-navy-dark); font-weight: 600; }
+.precio-panel [role=alert] { color: #9f1239; }
+.price-actions { display: flex; gap: .5rem; flex-wrap: wrap; }
+.price-actions button { min-height: 44px; }
+.precio-modal {
+  width: min(calc(100% - 2rem), 28rem);
+  max-height: calc(100% - 2rem);
+  margin: auto;
+  padding: 0;
+  border: 1px solid var(--color-slate-200);
+  border-radius: var(--radius-lg);
+  background: var(--color-white);
+  box-shadow: 0 1rem 3rem #0f172a33;
+}
+.precio-modal::backdrop { background: #0f172a66; }
+.price-actions { justify-content: flex-end; }

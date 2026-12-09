@@ -39,3 +39,13 @@
 
 /* Dato opcional sin registrar (correo o dirección) */
 .client-info__empty { color: var(--color-slate-400); font-style: italic; }
+
+/* El mismo enlace se extiende a la tarjeta, sin invadir el botón de editar. */
+.client-card { position: relative; isolation: isolate; }
+.client-card__detail { position: static; }
+.client-card__detail::after { content: ''; position: absolute; inset: 0; z-index: 1; border-radius: inherit; }
+.client-card__edit { position: relative; z-index: 2; }
+.client-card:has(.client-card__detail:focus-visible) {
+  outline: 2px solid var(--color-brand-navy-dark);
+  outline-offset: 2px;
+}

@@ -23,8 +23,9 @@ export class PaymentService {
   readonly lastMethodByRepair = computed(() => {
     const map = new Map<number, Payment>();
     for (const p of this.paymentsState()) {
+      if (!p.date || !p.method) continue;
       const current = map.get(p.repairId);
-      if (!current || p.date > current.date || (p.date === current.date && p.id > current.id)) {
+      if (!current || p.date > (current.date ?? '') || (p.date === current.date && p.id > current.id)) {
         map.set(p.repairId, p);
       }
     }
@@ -48,6 +49,8 @@ export class PaymentService {
     this.paymentsState.update((list) => [...list.filter((p) => p.repairId !== repairId), ...fresh]);
   }
 
+  private readonly operaciones = new Map<string,string>();
+
   /** Registra un pago y actualiza el saldo del arreglo. */
   async create(repairId: number, amount: number, method: PaymentMethod): Promise<Payment> {
     const body: ApiPagoInput = {
@@ -56,18 +59,28 @@ export class PaymentService {
       id_tipo_pago: await this.catalog.methodId(method),
       id_arreglo: repairId,
     };
-    const payment = mapPayment(await firstValueFrom(this.http.post<ApiPago>(this.url, body)));
-    this.paymentsState.update((list) => [...list, payment]);
+    const clave = [repairId,amount,method].join(':');
+    const operacion = this.operaciones.get(clave) ?? Array.from(crypto.getRandomValues(new Uint8Array(16)), n => n.toString(16).padStart(2,'0')).join('');
+    this.operaciones.set(clave, operacion);
+    let payment: Payment;
+    try {
+      payment = mapPayment(await firstValueFrom(this.http.post<ApiPago>(this.url, {...body,operacion})));
+    } catch (error: any) {
+      if (error.status >= 400 && error.status < 500) this.operaciones.delete(clave);
+      throw error;
+    }
+    this.paymentsState.update((list) => [...list.filter(p => p.id !== payment.id), payment]);
     await this.repairService.refresh(repairId);
+    this.operaciones.delete(clave);
     return payment;
   }
 
   /** Corrige un pago (monto, método o fecha). El backend vuelve a validar el saldo. */
-  async update(payment: Payment, changes: { amount: number; method: PaymentMethod; date: string }): Promise<Payment> {
-    const body: ApiPagoInput = {
+  async update(payment: Payment, changes: { amount: number; method: PaymentMethod | null; date: string | null }): Promise<Payment> {
+    const body = {
       monto: changes.amount,
-      fecha_pago: changes.date,
-      id_tipo_pago: await this.catalog.methodId(changes.method),
+      ...(changes.date ? {fecha_pago: changes.date} : {}),
+      ...(changes.method ? {id_tipo_pago: await this.catalog.methodId(changes.method)} : {}),
       id_arreglo: payment.repairId,
     };
     const updated = mapPayment(await firstValueFrom(this.http.put<ApiPago>(`${this.url}/${payment.id}`, body)));

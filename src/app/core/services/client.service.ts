@@ -1,3 +1,4 @@
+import { Pagina } from '../models/paginacion.model';
 import { HttpClient, HttpParams } from '@angular/common/http';
 import { Injectable, inject, signal } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
@@ -23,6 +24,11 @@ export class ClientService {
     } finally {
       this.loading.set(false);
     }
+  }
+
+  async consultarPagina(params: Record<string,string|number>): Promise<Pagina<Client>> {
+    const r = await firstValueFrom(this.http.get<Pagina<ApiCliente>>(this.url,{params}));
+    return {...r,items:r.items.map(mapClient)};
   }
 
   getById(id: number): Client | undefined {

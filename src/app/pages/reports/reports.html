@@ -5,30 +5,46 @@
       <h2>Informes y Reportes</h2>
       <p>Análisis y estadísticas del negocio</p>
     </div>
+    @if (categoria() !== 'por-cobrar') {
     <div class="u-flex u-gap-3 export-actions">
-      <button class="btn btn--emerald btn--sm" type="button" [disabled]="exporting()" (click)="export('excel')">
+      <button class="btn btn--emerald btn--sm" type="button" [disabled]="exporting() || loading() || (categoria() === 'productos' && !productos())" (click)="export('excel')">
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><line x1="3" y1="9" x2="21" y2="9"/><line x1="3" y1="15" x2="21" y2="15"/><line x1="9" y1="9" x2="9" y2="21"/><line x1="15" y1="9" x2="15" y2="21"/></svg>
         Exportar Excel
       </button>
-      <button class="btn btn--navy btn--sm" type="button" [disabled]="exporting()" (click)="export('pdf')">
+      <button class="btn btn--navy btn--sm" type="button" [disabled]="exporting() || loading() || (categoria() === 'productos' && !productos())" (click)="export('pdf')">
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="12" y1="12" x2="12" y2="18"/><polyline points="9.5 15.5 12 18 14.5 15.5"/></svg>
         Exportar PDF
       </button>
     </div>
+    }
   </div>
 
+  <div class="card report-areas" role="tablist" aria-label="Categoría de informes" (keydown)="navegarCategorias($event)">
+    @for (area of categoriasInforme; track area.value) {
+      <button type="button" class="report-tab" role="tab" [id]="'report-tab-'+area.value"
+        [class.is-active]="categoria() === area.value" [attr.aria-selected]="categoria() === area.value"
+        [attr.tabindex]="categoria() === area.value ? 0 : -1" [attr.aria-controls]="'report-area-'+area.value"
+        (click)="cambiarCategoria(area.value)">{{area.label}}</button>
+    }
+  </div>
+
+  @if (categoria() === 'por-cobrar') {
+    <section id="report-area-por-cobrar" role="tabpanel" aria-labelledby="report-tab-por-cobrar">
+      <app-por-cobrar />
+    </section>
+  } @else {
   <!-- Toolbar unificada: filtro de fechas + tabs -->
   <div class="card">
     <div class="u-flex u-flex-wrap u-items-center u-gap-3 u-border-b toolbar">
       <div class="u-flex u-items-center u-gap-2 toolbar__dates">
         <label class="toolbar__field">
           <span class="toolbar__label">Desde</span>
-          <input type="date" class="input toolbar__date" aria-label="Desde" [value]="dateFrom()" (change)="setDateFrom($any($event.target).value)" />
+          <input type="date" appFestivos class="input toolbar__date" aria-label="Desde" [value]="dateFrom()" (change)="setDateFrom($any($event.target).value)" />
         </label>
         <span class="u-text-faint u-text-sm toolbar__dash">—</span>
         <label class="toolbar__field">
           <span class="toolbar__label">Hasta</span>
-          <input type="date" class="input toolbar__date" aria-label="Hasta" [value]="dateTo()" (change)="setDateTo($any($event.target).value)" />
+          <input type="date" appFestivos class="input toolbar__date" aria-label="Hasta" [value]="dateTo()" (change)="setDateTo($any($event.target).value)" />
         </label>
       </div>
       <div class="toolbar__divider"></div>
@@ -51,6 +67,7 @@
       </span>
     </div>
 
+    @if (categoria() === 'ajustes') {
     <div class="u-flex u-items-center u-gap-1 report-tabs" id="report-tabs">
       @for (tab of tabs; track tab.value) {
         <button type="button" class="report-tab" [class.is-active]="activeTab() === tab.value" (click)="activeTab.set(tab.value)">
@@ -83,8 +100,13 @@
         }
       }
     </ng-template>
+    }
   </div>
 
+  }
+
+  <section id="report-area-ajustes" role="tabpanel" aria-labelledby="report-tab-ajustes" class="u-stack-6" [hidden]="categoria() !== 'ajustes'">
+  @if (categoria() === 'ajustes') {
   <!-- KPI Cards -->
   <div class="u-grid u-grid-cols-2 lg:u-grid-cols-4 u-gap-4 kpi-grid">
     <div class="kpi-card">
@@ -180,7 +202,7 @@
                 @for (row of pagedIncomeRows(); track row.id_pago) {
                   <tr>
                     <td class="cell-muted">{{ day(row.fecha_pago) | date: 'dd/MM/yy' }}</td>
-                    <td class="u-text-xs cell-ref">{{ repairCode(row.id_arreglo) }}</td>
+                    <td class="u-text-xs cell-ref">{{ repairCode(row.numero_visible ?? row.id_arreglo) }}</td>
                     <td class="u-font-medium" [title]="row.nombre_completo">{{ row.nombre_completo }}</td>
                     <td class="cell-muted">{{ row.tipo_pago }}</td>
                     <td class="text-right u-text-green u-font-medium">{{ num(row.monto) | cop }}</td>
@@ -201,7 +223,7 @@
             </table>
           </div>
         </div>
-        <app-pagination [total]="filteredIncomeRows().length" [pageSize]="reportPageSize" [(page)]="incomePage" />
+        <app-pagination [total]="ingresos()?.paginacion?.totalRegistros ?? 0" [pageSize]="reportPageSize()" [elegirTamano]="true" (pageSizeChange)="preferenciaPagina.elegir($event)" [(page)]="incomePage" />
       </div>
     }
 
@@ -237,7 +259,7 @@
               <tbody>
                 @for (row of pagedRepairRows(); track row.id_arreglo) {
                   <tr>
-                    <td class="u-text-xs cell-ref">{{ repairCode(row.id_arreglo) }}</td>
+                    <td class="u-text-xs cell-ref">{{ repairCode(row.numero_visible ?? row.id_arreglo) }}</td>
                     <td class="u-font-medium" [title]="row.nombre_completo">{{ row.nombre_completo }}</td>
                     <td class="u-truncate cell-desc" [title]="row.descripcion">{{ row.descripcion }}</td>
                     <td>
@@ -260,7 +282,7 @@
             </table>
           </div>
         </div>
-        <app-pagination [total]="filteredRepairRows().length" [pageSize]="reportPageSize" [(page)]="repairsPage" />
+        <app-pagination [total]="arreglos()?.paginacion?.totalRegistros ?? 0" [pageSize]="reportPageSize()" [elegirTamano]="true" (pageSizeChange)="preferenciaPagina.elegir($event)" [(page)]="repairsPage" />
       </div>
     }
 
@@ -299,7 +321,7 @@
                   <tr class="filler-row" aria-hidden="true"><td colspan="5"></td></tr>
                 }
               </tbody>
-              @if (filteredClientRows().length) {
+              @if (clientes()?.paginacion?.totalRegistros) {
                 <tfoot>
                   <tr>
                     <td class="cell-total-label">{{ clientsSearch.term() ? 'Total filtrado' : 'Total del período' }}</td>
@@ -313,9 +335,56 @@
             </table>
           </div>
         </div>
-        <app-pagination [total]="filteredClientRows().length" [pageSize]="reportPageSize" [(page)]="clientsPage" />
+        <app-pagination [total]="clientes()?.paginacion?.totalRegistros ?? 0" [pageSize]="reportPageSize()" [elegirTamano]="true" (pageSizeChange)="preferenciaPagina.elegir($event)" [(page)]="clientsPage" />
       </div>
     }
   }
+
+  }
+  </section>
+
+  <section id="report-area-productos" role="tabpanel" aria-labelledby="report-tab-productos" class="u-stack-6" [hidden]="categoria() !== 'productos'">
+    @if (categoria() === 'productos') {
+      @if (errorProductos()) { <p class="card card-pad" role="alert">{{errorProductos()}}</p> }
+      @else if (loading()) { <p class="card card-pad u-text-muted" role="status">Consultando ventas de productos…</p> }
+      @else if (productos(); as informe) {
+        <div class="u-grid u-grid-cols-2 lg:u-grid-cols-4 u-gap-4 kpi-grid">
+          <div class="kpi-card"><div class="kpi-card__value">{{informe.totales.unidades}}</div><div class="kpi-card__label">Unidades registradas</div></div>
+          <div class="kpi-card"><div class="kpi-card__value">{{informe.totales.vendido | currency:'COP':'$':'1.0-2'}}</div><div class="kpi-card__label">Venta neta registrada</div></div>
+          <div class="kpi-card"><div class="kpi-card__value">{{informe.totales.cobrado | currency:'COP':'$':'1.0-2'}}</div><div class="kpi-card__label">Cobrado en el período</div></div>
+          <div class="kpi-card"><div class="kpi-card__value">{{informe.totales.sin_importe}}</div><div class="kpi-card__label">Partidas con importe por verificar</div></div>
+        </div>
+        <p class="u-text-sm u-text-muted">La venta neta se cuenta en la fecha de registro, después de descuentos. Los cobros se cuentan en la fecha del pago, incluso si corresponden a ventas anteriores.</p>
+        <div class="table-wrap">
+          <div class="u-border-b table-title"><h3 class="u-font-semibold u-text-dark">Ventas y cobros por {{groupingName()}}</h3></div>
+          <div class="table-scroll">
+            <table class="data-table">
+              <thead><tr><th>Período</th><th class="text-right">Unidades</th><th class="text-right">Venta neta registrada</th><th class="text-right">Cobrado</th><th class="text-right">Por verificar</th></tr></thead>
+              <tbody>
+                @for (fila of periodosProductos(); track fila.periodo) {
+                  <tr><td>{{periodoProducto(fila.periodo, informe.agrupacion)}}</td><td class="text-right">{{fila.unidades}}</td><td class="text-right">{{fila.vendido | currency:'COP':'$':'1.0-2'}}</td><td class="text-right">{{fila.cobrado | currency:'COP':'$':'1.0-2'}}</td><td class="text-right">{{fila.sin_importe}}</td></tr>
+                } @empty { <tr><td colspan="5">No hay ventas ni cobros de productos en este período.</td></tr> }
+              </tbody>
+            </table>
+          </div>
+          @if (informe.periodos.length > productReportPageSize) { <app-pagination [total]="informe.periodos.length" [pageSize]="productReportPageSize" [(page)]="paginaPeriodoProducto" /> }
+        </div>
+        <div class="table-wrap">
+          <div class="u-border-b table-title"><h3 class="u-font-semibold u-text-dark">Detalle por producto</h3></div>
+          <div class="table-scroll">
+            <table class="data-table">
+              <thead><tr><th>Producto</th><th class="text-right">Partidas</th><th class="text-right">Unidades</th><th class="text-right">Venta neta registrada</th><th class="text-right">Por verificar</th></tr></thead>
+              <tbody>
+                @for (fila of detalleProductos(); track fila.producto) {
+                  <tr><td>{{fila.producto}}</td><td class="text-right">{{fila.partidas}}</td><td class="text-right">{{fila.unidades}}</td><td class="text-right">{{fila.vendido | currency:'COP':'$':'1.0-2'}}</td><td class="text-right">{{fila.sin_importe}}</td></tr>
+                } @empty { <tr><td colspan="5">No hay productos vendidos en este período.</td></tr> }
+              </tbody>
+            </table>
+          </div>
+          @if (informe.productos.length > productReportPageSize) { <app-pagination [total]="informe.productos.length" [pageSize]="productReportPageSize" [(page)]="paginaProducto" /> }
+        </div>
+      }
+    }
+  </section>
 
 </div>

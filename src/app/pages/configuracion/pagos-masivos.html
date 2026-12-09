@@ -1,0 +1,51 @@
+<section class="card card-pad batch">
+ <header><h2 class="u-text-lg u-font-bold u-text-navy">Registrar pagos masivos</h2>
+ <p class="u-text-muted">Registra saldos que ya fueron pagados. No realiza cobros externos ni modifica las entregas.</p></header>
+ <fieldset [disabled]="ocupado() || !!intento()" class="batch-fields">
+  <form class="batch-search" (submit)="$event.preventDefault(); buscar()">
+   <label class="field">Buscar cliente por nombre o cédula<input class="input" [value]="q()" (input)="q.set($any($event.target).value)" maxlength="100"></label>
+   <button type="submit" class="btn btn--outline" [disabled]="buscando() || q().trim().length < 2">Buscar</button>
+  </form>
+  @if (clientes().length) {
+   <ul class="batch-clientes">@for(c of clientes();track c.id) {
+    <li><button type="button" class="btn btn--ghost" (click)="elegir(c)">{{c.nombre}} · {{c.cedula}}</button></li>
+   }</ul>
+  }
+  @if (cliente(); as c) { <p class="u-font-semibold">Cliente: {{ c.nombre }} · {{ c.cedula }}</p> }
+  <div class="batch-grid">
+   <label class="field">Tipo<select class="select" [value]="tipo()" (change)="tipo.set($any($event.target).value); limpiarVista()">
+    <option value="arreglos">Arreglos</option><option value="pedidos">Pedidos</option></select></label>
+   <label class="field">Filtrar por<select class="select" [value]="por()" (change)="por.set($any($event.target).value); limpiarVista()">
+    <option value="registro">Fecha de registro</option><option value="entrega">Fecha de entrega real</option></select></label>
+   <label class="field">Desde<input class="input" type="date" [value]="desde()" (change)="desde.set($any($event.target).value); limpiarVista()"></label>
+   <label class="field">Hasta<input class="input" type="date" [value]="hasta()" (change)="hasta.set($any($event.target).value); limpiarVista()"></label>
+  </div>
+  <button type="button" class="btn btn--primary" [disabled]="!cliente()" (click)="previa()">Ver registros y total</button>
+ </fieldset>
+ @if(vista(); as v) {
+  <fieldset class="batch-fields" [disabled]="ocupado() || !!intento()">
+   <legend class="u-font-bold">Vista previa</legend>
+   @if(v.limitado){<p>Hay más de {{v.max}} coincidencias. Reduce el rango o procesa este grupo y vuelve a consultar.</p>}
+   @if(v.filas.length) {
+    <label class="batch-check"><input type="checkbox" [checked]="seleccion().length === v.filas.length" (change)="todos($any($event.target).checked)"> Seleccionar todos los registros visibles</label>
+    <div class="batch-table"><table><thead><tr><th scope="col">Incluir</th><th scope="col">Registro</th><th scope="col">Fecha</th><th scope="col">Estado</th><th scope="col">Saldo a registrar</th></tr></thead>
+     <tbody>@for(f of v.filas;track f.id){
+      <tr><td><input type="checkbox" [attr.aria-label]="'Incluir registro '+f.numero" [checked]="elegidos().has(f.id)" (change)="marcar(f.id,$any($event.target).checked)"></td>
+      <td><strong>#{{f.numero}}</strong> {{f.detalle}}</td><td>{{f.fecha}}</td><td>{{f.estado}}</td><td>{{moneda(f.saldo)}}</td></tr>
+     }</tbody>
+    </table></div>
+    <p class="batch-total" aria-live="polite">{{seleccion().length}} seleccionados · Total: {{moneda(total())}}</p>
+    <div class="batch-grid">
+     <label class="field">Fecha real del pago<input class="input" type="date" [max]="hoy" [value]="fechaPago()" (change)="fechaPago.set($any($event.target).value)" required></label>
+     <label class="field">Método de pago<select class="select" [value]="metodo()" (change)="metodo.set($any($event.target).value)" required>
+      <option value="">Seleccionar método</option>@for(m of metodos();track m.id){<option [value]="m.id">{{m.nombre}}</option>}
+     </select></label>
+    </div>
+    <button type="button" class="btn btn--green" [disabled]="!seleccion().length || !fechaPago() || fechaPago() > hoy || !metodo()" (click)="registrar()">Revisar y confirmar</button>
+   } @else { <p>No hay saldos confirmados que coincidan con esos filtros.</p> }
+  </fieldset>
+ }
+ @if(error()){<p class="batch-error" role="alert">{{error()}}</p>}
+ @if(intento() && !ocupado()){<button type="button" class="btn btn--outline" (click)="registrar()">Reintentar el mismo lote</button>}
+ @if(resultado(); as r){<p class="batch-ok" role="status">{{r.cantidad}} pagos registrados por {{moneda(r.total)}}. Referencia del lote: {{r.operacion}}</p>}
+</section>

@@ -40,7 +40,7 @@ export class Login {
     this.errorMessage.set('');
     try {
       await this.auth.login(this.credentials.email.trim(), this.credentials.password);
-      await this.router.navigate(['/dashboard']);
+      await this.router.navigate(['/inicio']);
     } catch (err) {
       this.errorMessage.set(apiErrorMessage(err, 'No se pudo iniciar sesión'));
     } finally {
