@@ -13,7 +13,8 @@ import {
   signal,
   viewChild,
 } from '@angular/core';
-import { fromDateKey, toDateKey, todayKey } from '../../../core/utils/date.utils';
+import { fromDateKey, toDateKey } from '../../../core/utils/date.utils';
+import { hoyColombia, marcaDiaNoLaborable } from '../../../core/utils/calendario-colombia';
 
 type PickerView = 'days' | 'months' | 'years';
 
@@ -48,6 +49,7 @@ function addMonths(date: Date, months: number): Date {
   selector: 'app-date-picker-dialog',
   templateUrl: './date-picker-dialog.html',
   styleUrl: './date-picker-dialog.css',
+  host: { '[class.dp-centered]':'centered()' },
 })
 export class DatePickerDialog {
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
@@ -56,6 +58,10 @@ export class DatePickerDialog {
 
   /** Fecha inicial seleccionada (yyyy-MM-dd) o null. */
   readonly value = input<string | null>(null);
+  readonly min = input<string | null>(null);
+  readonly max = input<string | null>(null);
+  readonly allowClear = input(true);
+  readonly centered = input(false);
   /** Fecha elegida en formato yyyy-MM-dd. */
   readonly dateSelected = output<string>();
   /** "Limpiar": quitar la fecha. */
@@ -65,14 +71,16 @@ export class DatePickerDialog {
 
   protected readonly weekdays = WEEKDAYS;
   protected readonly months = MONTHS;
-  protected readonly today = todayKey();
+  protected readonly today = hoyColombia();
 
   protected readonly view = signal<PickerView>('days');
   /** Día con el foco del teclado (yyyy-MM-dd): al abrir, el seleccionado o hoy. */
-  protected readonly focusedKey = linkedSignal(() => this.value() ?? this.today);
+  protected readonly focusedKey = linkedSignal(() => this.value() ??
+    (this.min() && this.today < this.min()! ? this.min()! : this.max() && this.today > this.max()! ? this.max()! : this.today));
   /** Primer día del mes visible: al abrir, el mes del día enfocado. */
   protected readonly viewMonth = linkedSignal(() => {
-    const d = fromDateKey(this.value() ?? this.today);
+    const key=this.value() ?? (this.min() && this.today < this.min()! ? this.min()! : this.max() && this.today > this.max()! ? this.max()! : this.today);
+    const d = fromDateKey(key);
     return new Date(d.getFullYear(), d.getMonth(), 1);
   });
 
@@ -94,13 +102,16 @@ export class DatePickerDialog {
     return Array.from({ length: 42 }, (_, i) => {
       const date = addDays(start, i);
       const key = toDateKey(date);
+      const noLaborable=marcaDiaNoLaborable(key);
       return {
         key,
+        noLaborable,
+        permitido:this.permite(key),
         day: date.getDate(),
         isOutside: date.getMonth() !== month.getMonth(),
         isToday: key === this.today,
         isSelected: key === selected,
-        label: formatDate(date, "EEEE d 'de' MMMM 'de' y", 'es'),
+        label: formatDate(date, "EEEE d 'de' MMMM 'de' y", 'es') + (noLaborable ? ', '+noLaborable.descripcion : ''),
       };
     });
   });
@@ -120,7 +131,7 @@ export class DatePickerDialog {
       this.focusDay(this.focusedKey());
 
       // Celular: bloquear el desplazamiento de la página (y del área de contenido, que es la que se desplaza).
-      if (window.matchMedia(MOBILE_QUERY).matches) {
+      if (this.centered() || window.matchMedia(MOBILE_QUERY).matches) {
         const locked = [document.documentElement, ...scrollParents(this.host.nativeElement)];
         const previous = locked.map((el) => el.style.overflow);
         locked.forEach((el) => (el.style.overflow = 'hidden'));
@@ -135,16 +146,21 @@ export class DatePickerDialog {
   }
 
   // ---------- Acciones ----------
+  protected permite(key:string): boolean {
+    const min=this.min(), max=this.max();
+    return (!min || key>=min)&&(!max || key<=max);
+  }
+
   protected select(key: string): void {
-    this.dateSelected.emit(key);
+    if(this.permite(key))this.dateSelected.emit(key);
   }
 
   protected selectToday(): void {
-    this.dateSelected.emit(this.today);
+    this.select(this.today);
   }
 
   protected clear(): void {
-    this.cleared.emit();
+    if(this.allowClear())this.cleared.emit();
   }
 
   protected cancel(): void {

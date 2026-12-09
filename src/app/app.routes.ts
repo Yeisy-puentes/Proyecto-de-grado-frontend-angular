@@ -1,5 +1,5 @@
 import { Routes } from '@angular/router';
-import { adminGuard, authGuard, guestGuard, livePermissionGuard } from './core/auth/auth.guard';
+import { authGuard, settingsGuard, guestGuard, livePermissionGuard } from './core/auth/auth.guard';
 import { MainLayout } from './layout/main-layout/main-layout';
 import { Login } from './pages/login/login';
 
@@ -20,8 +20,11 @@ export const routes: Routes = [
     children: [
       { path: 'inicio', loadComponent: () => import('./pages/roles/no-access').then(m => m.NoAccess) },
       { path: 'sin-acceso', title: 'Sin acceso · Interfajas', loadComponent: () => import('./pages/roles/no-access').then(m => m.NoAccess) },
-      { path: 'roles', title: 'Roles y permisos · Interfajas', canActivate: [adminGuard], loadComponent: () => import('./pages/roles/roles').then(m => m.Roles) },
-      { path: 'usuarios', title: 'Usuarios · Interfajas', canActivate: [adminGuard], loadComponent: () => import('./pages/users/users').then(m => m.Users) },
+      { path: 'configuracion', title: 'Configuración · Interfajas', canActivate: [settingsGuard],
+        loadComponent: () => import('./pages/configuracion/configuracion').then(m => m.Configuracion) },
+      { path: 'roles', pathMatch: 'full', redirectTo: 'configuracion?seccion=roles' },
+      { path: 'usuarios', pathMatch: 'full', redirectTo: 'configuracion?seccion=usuarios' },
+      { path: 'series-documentos', pathMatch: 'full', redirectTo: 'configuracion?seccion=facturas' },
       {
         path: 'dashboard',
         data: { screen: 'dashboard' },
@@ -35,6 +38,12 @@ export const routes: Routes = [
         loadComponent: () => import('./pages/repairs/repairs').then((m) => m.Repairs),
       },
       {
+        path: 'pedidos',
+        data: { screen: 'pedidos' },
+        title: 'Gestión de pedidos · Interfajas',
+        loadComponent: () => import('./pages/pedidos/pedidos').then(m => m.Pedidos),
+      },
+      {
         path: 'agenda',
         data: { screen: 'agenda' },
         title: 'Agenda · Interfajas',
@@ -45,6 +54,24 @@ export const routes: Routes = [
         data: { screen: 'clientes' },
         title: 'Clientes · Interfajas',
         loadComponent: () => import('./pages/clients/clients').then((m) => m.Clients),
+      },
+      {
+        path: 'productos',
+        data: { screen: 'productos' },
+        title: 'Productos · Interfajas',
+        loadComponent: () => import('./pages/catalogo/catalogo').then(m => m.Catalogo),
+      },
+      {
+        path: 'clientes/:id/pedidos',
+        data: { screen: 'pedidos' },
+        title: 'Pedidos de productos · Interfajas',
+        loadComponent: () => import('./pages/pedidos/pedidos').then(m => m.Pedidos),
+      },
+      {
+        path: 'clientes/:id/medidas',
+        data: { screen: 'clientes' },
+        title: 'Medidas · Interfajas',
+        loadComponent: () => import('./pages/medidas/medidas').then(m => m.Medidas),
       },
       {
         path: 'clientes/:id',

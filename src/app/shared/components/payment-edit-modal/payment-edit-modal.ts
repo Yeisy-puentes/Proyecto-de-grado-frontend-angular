@@ -1,3 +1,4 @@
+import { DateHolidaysDirective } from '../date-picker-dialog/date-holidays.directive';
 import { DatePipe } from '@angular/common';
 import { Component, OnInit, inject, input, output, signal } from '@angular/core';
 import { Payment, PaymentMethod, Repair, SELECTABLE_PAYMENT_METHODS } from '../../../core/models/repair.model';
@@ -15,7 +16,7 @@ import { PaymentMethodSelector } from '../payment-method-selector/payment-method
  */
 @Component({
   selector: 'app-payment-edit-modal',
-  imports: [DatePipe, CopCurrencyPipe, PaymentMethodSelector],
+  imports: [DateHolidaysDirective, DatePipe, CopCurrencyPipe, PaymentMethodSelector],
   templateUrl: './payment-edit-modal.html',
   styleUrl: './payment-edit-modal.css',
   host: {
@@ -43,7 +44,7 @@ export class PaymentEditModal implements OnInit {
     const p = this.payment();
     this.amount.set(p.amount.toLocaleString('es-CO'));
     this.method.set(p.method);
-    this.date.set(p.date);
+    this.date.set(p.date ?? '');
   }
 
   /** Lo máximo que puede valer este pago: el saldo actual más lo que ya vale el pago. */
@@ -53,16 +54,16 @@ export class PaymentEditModal implements OnInit {
 
   /** El método guardado no está entre los botones (p. ej. Nequi): se conserva si no se elige otro. */
   protected isLegacyMethod(): boolean {
-    return !SELECTABLE_PAYMENT_METHODS.includes(this.payment().method) && this.method() === this.payment().method;
+    const original = this.payment().method;
+    return !!original && !SELECTABLE_PAYMENT_METHODS.includes(original) && this.method() === original;
   }
 
   protected onAmountInput(value: string): void {
-    const digits = value.replace(/[^\d]/g, '');
-    this.amount.set(digits ? Number(digits).toLocaleString('es-CO') : '');
+    this.amount.set(value.replace(/[^\d.,]/g, ''));
   }
 
   protected async save(): Promise<void> {
-    const amount = Number(this.amount().replace(/[^\d]/g, ''));
+    const amount = Number(this.amount().replace(/\./g, '').replace(',', '.'));
     const method = this.method();
     const date = this.date();
     if (!amount || amount <= 0) {
@@ -73,17 +74,17 @@ export class PaymentEditModal implements OnInit {
       this.toast.error(`El monto no puede superar $${this.maxAmount().toLocaleString('es-CO')} (saldo del arreglo).`);
       return;
     }
-    if (!method) {
+    if (!method && this.payment().method) {
       this.toast.error('Selecciona el método de pago.');
       return;
     }
-    if (!date || date > this.today) {
+    if ((!date && this.payment().date) || date > this.today) {
       this.toast.error('La fecha del pago no puede estar vacía ni ser futura.');
       return;
     }
     this.busy.set(true);
     try {
-      await this.paymentService.update(this.payment(), { amount, method, date });
+      await this.paymentService.update(this.payment(), { amount, method, date: date || null });
       this.toast.success(`Pago de ${this.repair().code} actualizado.`);
       this.saved.emit();
     } catch (err) {

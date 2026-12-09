@@ -29,15 +29,19 @@
             [class.is-outside]="d.isOutside"
             [class.is-today]="d.isToday"
             [class.is-selected]="d.isSelected"
+            [class.is-holiday]="d.noLaborable"
+            [attr.title]="d.noLaborable?.descripcion ?? null"
+            [attr.aria-disabled]="!d.permitido ? 'true' : null"
             [attr.data-key]="d.key"
             [attr.tabindex]="d.key === focusedKey() ? 0 : -1"
             [attr.aria-label]="d.label"
             [attr.aria-pressed]="d.isSelected"
             [attr.aria-current]="d.isToday ? 'date' : null"
             (click)="select(d.key)"
-          >{{ d.day }}</button>
+          >{{ d.day }}@if(d.noLaborable){<span class="dp-holiday-dot" aria-hidden="true"></span>}</button>
         }
       </div>
+      <p class="dp-legend"><span aria-hidden="true"></span> Domingos y festivos</p>
     }
     @case ('months') {
       <div class="dp-choices">
@@ -56,9 +60,9 @@
   }
 
   <div class="dp-footer">
-    <button type="button" class="dp-btn dp-btn--primary" (click)="selectToday()">Hoy</button>
+    <button type="button" class="dp-btn dp-btn--primary" [disabled]="!permite(today)" (click)="selectToday()">Hoy</button>
     <span class="dp-footer__spacer"></span>
-    <button type="button" class="dp-btn" (click)="clear()">Limpiar</button>
+    @if(allowClear()){<button type="button" class="dp-btn" (click)="clear()">Limpiar</button>}
     <button type="button" class="dp-btn" (click)="cancel()">Cancelar</button>
   </div>
 </div>

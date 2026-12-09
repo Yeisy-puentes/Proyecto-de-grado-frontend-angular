@@ -1,6 +1,6 @@
 <section class="u-container u-stack-6">
   <header class="section-header users-header">
-    <div><h2>Usuarios</h2><p>Asigna a cada usuario un rol. El rol determina qué puede ver y gestionar. <a routerLink="/roles">Administrar roles</a>.</p></div>
+    <div><h2>Usuarios</h2><p>Asigna a cada usuario un rol. El rol determina qué puede ver y gestionar. <a routerLink="/configuracion" [queryParams]="{seccion:'roles'}">Administrar roles</a>.</p></div>
     @if (!formOpen()) {
       <button type="button" class="btn btn--primary" [disabled]="isLoading() || !!loadError()" (click)="begin()">+ Nuevo usuario</button>
     }
@@ -22,7 +22,7 @@
           }
         </div>
         <label class="state-check"><input type="checkbox" formControlName="enabled" /> Cuenta activa</label>
-        @if (protectAdmin()) { <p class="muted">Esta cuenta debe conservar su rol y estado para proteger el acceso de administrador.</p> }
+        @if (protectAdmin()) { <p class="muted">Esta cuenta debe conservar su rol y estado para proteger el acceso de superadministrador.</p> }
         @if (editError()) { <p class="error" role="alert">{{ editError() }}</p> }
         <div class="actions">
           <button type="button" class="btn btn--secondary" [disabled]="isSaving()" (click)="cancel()">Cancelar</button>

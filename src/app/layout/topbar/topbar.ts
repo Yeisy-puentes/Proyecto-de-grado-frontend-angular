@@ -55,7 +55,7 @@ export class Topbar {
   /** Arreglos con entrega hoy que aún no se han entregado. */
   protected readonly todayRepairs = computed(() => {
     const today = todayKey();
-    return this.repairService.repairs().filter((r) => r.status !== 'entregado' && r.deliveryDate === today)
+    return this.repairService.notificaciones().filter((r) => r.status !== 'entregado' && r.status !== 'dado_de_baja' && r.deliveryDate === today)
       .sort((a, b) => (a.deliveryTime ?? '').localeCompare(b.deliveryTime ?? ''));
   });
 

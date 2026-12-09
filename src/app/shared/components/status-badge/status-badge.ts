@@ -9,6 +9,7 @@ import { RepairStatus, STATUS_LABELS, statusClass } from '../../../core/models/r
 export class StatusBadge {
   readonly status = input.required<RepairStatus>();
 
-  protected readonly label = computed(() => STATUS_LABELS[this.status()]);
+  readonly etiqueta = input<string>();
+  protected readonly label = computed(() => this.etiqueta() ?? STATUS_LABELS[this.status()]);
   protected readonly cssClass = computed(() => `badge badge--${statusClass(this.status())}`);
 }

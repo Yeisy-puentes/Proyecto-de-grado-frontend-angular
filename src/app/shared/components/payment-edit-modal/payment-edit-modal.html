@@ -12,7 +12,7 @@
 
     <form class="modal__body u-stack-4" (submit)="$event.preventDefault(); save()">
       <p class="u-text-sm u-text-muted">
-        Registrado el {{ fromDateKey(payment().date) | date: "d 'de' MMMM y" }} por {{ payment().amount | cop }}.
+        @if (payment().date; as fecha) { Registrado el {{ fromDateKey(fecha) | date: "d 'de' MMMM y" }}. } @else { Sin fecha registrada. } Monto: {{ payment().amount | cop }}.
       </p>
 
       <div class="field">
@@ -35,7 +35,7 @@
 
       <div class="field">
         <label for="payment-edit-date">Fecha del pago</label>
-        <input id="payment-edit-date" name="date" type="date" class="input" [max]="today" [value]="date()" (change)="date.set($any($event.target).value)" />
+        <input id="payment-edit-date" name="date" type="date" appFestivos class="input" [max]="today" [value]="date()" (change)="date.set($any($event.target).value)" />
       </div>
 
       <div class="field">

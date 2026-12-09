@@ -1,4 +1,4 @@
-@if (total() > 0) {
+@if (total() > 0 || elegirTamano()) {
   <nav class="pagination" aria-label="Paginación">
     @if (totalPages() > 1) {
       <div class="pagination__bar">
@@ -20,8 +20,27 @@
       </div>
     }
 
-    <p class="pagination__info">
-      Mostrando <strong>{{ from() }}–{{ to() }}</strong> de <strong>{{ total() }}</strong>
-    </p>
+
+    <div class="pagination__summary" [class.pagination__summary--size]="elegirTamano()">
+      @if (total() > 0) {
+        <p class="pagination__info">
+          Mostrando <strong>{{ from() }}–{{ to() }}</strong> de <strong>{{ total() }}</strong>
+        </p>
+      }
+      @if (elegirTamano()) {
+        <label class="pagination__size">
+          <span>Registros por página</span>
+          <span class="pagination__select-wrap">
+            <select [value]="pageSize()" (change)="cambiarTamano($event)">
+              @for (n of tamanos; track n) { <option [value]="n" [selected]="n===pageSize()">{{ n }}</option> }
+            </select>
+            <svg class="pagination__chevron" aria-hidden="true" width="14" height="14" viewBox="0 0 24 24"
+              fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="m6 9 6 6 6-6"/>
+            </svg>
+          </span>
+        </label>
+      }
+    </div>
   </nav>
 }

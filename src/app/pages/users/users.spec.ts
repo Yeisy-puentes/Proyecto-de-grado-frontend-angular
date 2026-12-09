@@ -11,12 +11,12 @@ import { Users } from './users';
 describe('Interfajas Usuarios', () => {
   let fx: ComponentFixture<Users>;
   let mock: HttpTestingController;
-  const roles = [{id_rol:1,nombre_rol:'Administrador'},{id_rol:2,nombre_rol:'Empleado'}];
-  const admin = {id_usuario:1,nombre_completo:'Responsable',correo:'owner@example.test',id_rol:1,nombre_rol:'Administrador',activo:1};
+  const roles = [{id_rol:1,nombre_rol:'Superadministrador'},{id_rol:2,nombre_rol:'Empleado'}];
+  const admin = {id_usuario:1,nombre_completo:'Responsable',correo:'owner@example.test',id_rol:1,nombre_rol:'Superadministrador',activo:1};
   let role: string;
   let inSession: boolean;
   beforeEach(async () => {
-    role='Administrador';inSession=true;
+    role='Superadministrador';inSession=true;
     await TestBed.configureTestingModule({imports:[Users],providers:[
       provideHttpClient(), provideHttpClientTesting(),
       {provide:AuthService,useValue:{user:()=>({sub:1,nombre_rol:role}),isAuthenticated:()=>inSession}},
@@ -42,11 +42,15 @@ describe('Interfajas Usuarios', () => {
     role='Empleado';expect(router.serializeUrl(run() as never)).toBe('/sin-acceso');
     inSession=false;expect(router.serializeUrl(run() as never)).toBe('/login');
   });
-  it('abre el formulario con Empleado por defecto y crea una cuenta sin retener la contraseña',async()=>{
+  it('pide elegir un rol y crea una cuenta sin retener la contraseña',async()=>{
     const c=await open();
     c.begin();
-    expect(c.form.controls.role.value).toBe(2);
+    expect(c.form.controls.role.value).toBe(0);
     c.form.patchValue({name:'Equipo de prueba',email:'team@example.test',password:'testing-abcd-1234'});
+    await c.save();
+    mock.expectNone(environment.apiUrl + '/usuarios');
+    expect(c.editError()).toContain('rol');
+    c.form.controls.role.setValue(2);
     const save=c.save();
     const req=mock.expectOne(environment.apiUrl + '/usuarios');
     expect(req.request.method).toBe('POST');
@@ -75,7 +79,7 @@ describe('Interfajas Usuarios', () => {
   it('rechaza una contraseña corta antes de enviar',async()=>{
     const c=await open();
     c.begin();
-    c.form.patchValue({name:'Prueba',email:'team@example.test',password:'123456'});
+    c.form.patchValue({name:'Prueba',email:'team@example.test',password:'123456',role:2});
     await c.save();
     mock.expectNone(environment.apiUrl + '/usuarios');
     expect(c.editError()).toContain('12 caracteres');

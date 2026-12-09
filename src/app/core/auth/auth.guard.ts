@@ -1,3 +1,4 @@
+import { puedeRegistrarPagosMasivos } from './pagos-masivos';
 import { inject } from '@angular/core';
 import { CanActivateChildFn, CanActivateFn, Router } from '@angular/router';
 import { AuthService } from './auth.service';
@@ -12,7 +13,7 @@ export const adminGuard: CanActivateFn = () => {
   const auth = inject(AuthService);
   const router = inject(Router);
   if (!auth.isAuthenticated()) return router.createUrlTree(['/login']);
-  return auth.user()?.nombre_rol === 'Administrador' ? true : router.createUrlTree(['/sin-acceso']);
+  return auth.user()?.nombre_rol === 'Superadministrador' ? true : router.createUrlTree(['/sin-acceso']);
 };
 
 export const livePermissionGuard: CanActivateChildFn = async (route) => {
@@ -24,4 +25,10 @@ export const livePermissionGuard: CanActivateChildFn = async (route) => {
   if (route.routeConfig?.path === 'inicio') return router.createUrlTree([auth.home()]);
   const screen = route.data['screen'] as string | undefined;
   return !screen || auth.canView(screen) ? true : router.createUrlTree(['/sin-acceso']);
+};
+
+export const settingsGuard: CanActivateFn = () => {
+  const auth = inject(AuthService);
+  return (puedeRegistrarPagosMasivos(auth.user()?.nombre_rol) || auth.canView('series-documentos'))
+    ? true : inject(Router).createUrlTree(['/sin-acceso']);
 };

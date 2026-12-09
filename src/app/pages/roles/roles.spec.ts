@@ -10,7 +10,7 @@ import { Roles } from './roles';
 
 describe('Roles y permisos', () => {
   const endpoint = environment.apiUrl + '/roles';
-  const admin = { id_rol: 1, nombre_rol: 'Administrador', protegido: true, permisos: ['clientes:ver'] };
+  const admin = { id_rol: 1, nombre_rol: 'Superadministrador', protegido: true, permisos: ['clientes:ver'] };
   let mock: HttpTestingController;
   let canView = false;
   let authenticated = true;
@@ -46,6 +46,26 @@ describe('Roles y permisos', () => {
     await saving;
     expect(c.roles()).toHaveLength(2);
     expect(c.open()).toBe(false);
+  });
+  it('permite renombrar Empleado manteniendo el mismo rol y permisos', async () => {
+    const c = TestBed.createComponent(Roles).componentInstance;
+    const rol = {id_rol:2,nombre_rol:'Empleado',protegido:false,permisos:['clientes:ver']};
+    const load = c.load();
+    mock.expectOne(endpoint).flush([admin,rol]);
+    mock.expectOne(endpoint + '/pantallas').flush([{clave:'clientes',nombre:'Clientes',editable:true}]);
+    await load;
+    c.begin(rol);
+    expect(c.fixedName()).toBe(false);
+    c.name.set('Atención al cliente');
+    const saving=c.save();
+    const req=mock.expectOne(endpoint+'/2');
+    expect(req.request.method).toBe('PUT');
+    expect(req.request.body).toEqual({nombre_rol:'Atención al cliente',permisos:['clientes:ver']});
+    req.flush({...rol,nombre_rol:'Atención al cliente'});
+    await saving;
+    expect(c.roles().find(x=>x.id_rol===2)?.nombre_rol).toBe('Atención al cliente');
+    c.begin({...rol,nombre_rol:'Administrador'});
+    expect(c.fixedName()).toBe(true);
   });
   it('consulta permisos vigentes antes de dejar abrir una URL protegida', async () => {
     const router = TestBed.inject(Router);

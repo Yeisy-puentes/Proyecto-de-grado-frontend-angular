@@ -76,7 +76,7 @@
           <p class="topbar__user-name">{{ auth.user()?.nombre_completo }}</p>
           <p class="topbar__user-role">{{ auth.user()?.nombre_rol }}</p>
         </div>
-        <div class="avatar">{{ auth.userInitial() }}</div>
+        <div class="avatar" aria-hidden="true">{{ auth.userInitial() }}</div>
         <svg class="topbar__user-chevron" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>
       </button>
 

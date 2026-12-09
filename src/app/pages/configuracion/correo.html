@@ -1,0 +1,67 @@
+<section class="card card-pad settings-mail" aria-labelledby="settings-mail-title">
+  <header class="settings-mail__header">
+    <div>
+      <h2 id="settings-mail-title" class="u-font-bold u-text-navy">Correo saliente (SMTP)</h2>
+      <p class="u-text-muted">Configura el correo que Interfajas usa para los avisos y la recuperación de contraseña.</p>
+    </div>
+    @if (state(); as s) { <span class="settings-badge" [class.is-enabled]="s.enabled">{{ s.enabled ? 'Envíos activos' : s.draft ? 'Envíos desactivados' : 'Sin configurar en la aplicación' }}</span> }
+  </header>
+  @if (error()) { <p class="settings-alert" role="alert">{{error()}}</p> }
+  @if (message()) { <p role="status">{{message()}}</p> }
+  @if (state(); as s) {
+    @if (!s.serverReady) { <p role="status">El hosting debe autorizar el servidor SMTP y preparar la clave de cifrado. No ingreses credenciales hasta que esté listo.</p> }
+    @if (s.enabled) { <p>Para editar la conexión, desactiva primero los envíos.</p> }
+    <form [formGroup]="form" (ngSubmit)="save()">
+      <div class="settings-grid">
+        <label class="field" for="smtp-host">Servidor SMTP<select class="input" id="smtp-host" formControlName="host">
+          <option value="">Selecciona un servidor</option>
+          @for (host of s.allowedHosts; track host) { <option [value]="host">{{host}}</option> }
+        </select></label>
+        <label class="field" for="smtp-mode">Cifrado y puerto<select class="input" id="smtp-mode" formControlName="mode">
+          <option value="tls">TLS directo · 465</option><option value="starttls">STARTTLS obligatorio · 587</option>
+        </select></label>
+        <label class="field" for="smtp-user">Usuario SMTP<input class="input" id="smtp-user" formControlName="user" autocomplete="off" /></label>
+        <label class="field" for="smtp-password">Contraseña SMTP<input class="input" id="smtp-password" type="password" formControlName="password"
+          autocomplete="new-password" [placeholder]="s.draft?.passwordConfigured ? 'Déjala vacía para conservarla' : ''" /></label>
+        <label class="field" for="smtp-from">Correo remitente<input class="input" id="smtp-from" type="email" formControlName="from" /></label>
+        <label class="field" for="smtp-reply">Correo para respuestas (opcional)<input class="input" id="smtp-reply" type="email" formControlName="replyTo" /></label>
+      </div>
+      @if (!s.enabled) {
+        <button class="btn btn--primary mail-btn" type="submit" [disabled]="busy() || form.invalid || !s.serverReady">Guardar configuración</button>
+      }
+    </form>
+    @if (s.draft) {
+      <div class="settings-actions">
+        <button type="button" class="btn btn--outline mail-btn mail-btn--test" [disabled]="busy() || !s.serverReady || form.dirty" (click)="execute('probar')">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12h4l3-7 4 14 3-7h4"/></svg>
+          <span>Probar conexión</span>
+        </button>
+        @if (s.enabled) {
+          <button type="button" class="btn btn--outline mail-btn mail-btn--stop" [disabled]="busy()" (click)="confirm.set('desactivar')">Desactivar envíos</button>
+        } @else {
+          <button type="button" class="btn btn--primary mail-btn" [disabled]="busy() || !s.serverReady || form.dirty" (click)="confirm.set('activar')">Activar envíos</button>
+        }
+      </div>
+    }
+    <div class="mail-test-result" role="status" aria-atomic="true">
+      @if (connectionVerified()) {
+        <div class="mail-verified">
+          <svg class="mail-verified__icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 12 4 4 8-8"/></svg>
+          <div>
+            <strong>Conexión verificada</strong>
+            <p>El servidor SMTP aceptó la autenticación. No se envió ningún correo.</p>
+          </div>
+        </div>
+      }
+    </div>
+    @if (confirm(); as action) {
+      <div class="settings-confirm" role="group" aria-label="Confirmación de envíos">
+        <p>{{ action === 'activar' ? 'Interfajas probará la conexión y activará los avisos nuevos. No enviará avisos históricos.' : 'Los avisos nuevos y los correos de recuperación dejarán de enviarse.' }}</p>
+        <button type="button" class="btn btn--primary mail-btn" [disabled]="busy()" (click)="execute(action)">Confirmar</button>
+        <button type="button" class="btn btn--outline mail-btn" (click)="confirm.set(null)">Cancelar</button>
+      </div>
+    }
+  } @else if (!busy()) {
+    <button type="button" class="btn btn--outline" (click)="load()">Reintentar</button>
+  } @else { <p role="status">Cargando la configuración…</p> }
+</section>

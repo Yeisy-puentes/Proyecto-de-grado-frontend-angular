@@ -3,7 +3,7 @@
     <h2 id="roles-title">Roles y permisos</h2>
     <p>Define qué pantallas puede ver o gestionar cada perfil. Los permisos se aplican a todos sus usuarios.</p>
   </div><div class="actions">
-    <a class="btn btn--outline" routerLink="/usuarios">Ver usuarios</a>
+    <a class="btn btn--outline" routerLink="/configuracion" [queryParams]="{seccion:'usuarios'}">Ver usuarios</a>
     <button type="button" class="btn btn--primary" [disabled]="loading() || !!loadError() || saving()" (click)="begin()">+ Nuevo rol</button>
   </div></header>
   @if (notice()) { <p class="notice" role="status">{{notice()}}</p> }
@@ -11,7 +11,9 @@
     <form class="panel" (ngSubmit)="save()">
       <h3>{{selected() ? 'Editar rol' : 'Nuevo rol'}}</h3>
       <label for="rol-name">Nombre del rol</label>
-      <input class="input" id="rol-name" name="name" maxlength="50" required [ngModel]="name()" (ngModelChange)="name.set($event)" [readonly]="fixedName()" />
+      <input class="input" id="rol-name" name="name" maxlength="50" required [ngModel]="name()" (ngModelChange)="name.set($event)" [readonly]="fixedName()"
+        [attr.aria-describedby]="fixedName() ? 'rol-nombre-fijo' : null" />
+      @if (fixedName()) { <p class="hint" id="rol-nombre-fijo">El nombre de Administrador está reservado. Puedes editar sus permisos.</p> }
       <fieldset>
         <legend>Acceso por pantalla</legend>
         @for (screen of screens(); track screen.clave) {
@@ -25,7 +27,7 @@
           </label>
         }
       </fieldset>
-      <p class="hint">Cada pantalla puede mostrar datos relacionados necesarios para su funcionamiento. Gestionar Arreglos incluye sus pagos. Usuarios y Roles son exclusivos del administrador.</p>
+      <p class="hint">Cada pantalla puede mostrar datos relacionados necesarios para su funcionamiento. Gestionar Arreglos incluye sus pagos. Usuarios y Roles son exclusivos del superadministrador.</p>
       @if (error()) { <p role="alert" class="error">{{error()}}</p> }
       <div class="actions"><button type="button" class="btn btn--outline" [disabled]="saving()" (click)="open.set(false)">Cancelar</button>
         <button type="submit" class="btn btn--primary" [disabled]="saving()">{{saving() ? 'Guardando…' : 'Guardar rol'}}</button></div>

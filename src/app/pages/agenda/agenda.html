@@ -47,13 +47,14 @@
       <div class="calendar-nav__center">
         @if (view() === 'month') {
           <h3 class="calendar-nav__title">{{ currentMonth() | date: 'MMMM y' | titlecase }}</h3>
-          <p class="calendar-nav__subtitle">{{ monthDeliveries() }} entregas este mes</p>
+          <p class="calendar-nav__subtitle">{{ resumenAgenda(monthCounts()) }}</p>
         } @else if (view() === 'week') {
           <h3 class="calendar-nav__title calendar-nav__title--plain">{{ weekTitle() }}</h3>
-          <p class="calendar-nav__subtitle">{{ weekDeliveries() }} {{ weekDeliveries() === 1 ? 'entrega' : 'entregas' }} esta semana</p>
+          <p class="calendar-nav__subtitle">{{ resumenAgenda(weekCounts()) }}</p>
         } @else {
           <h3 class="calendar-nav__title">{{ selectedDateValue() | date: "EEEE d 'de' MMMM y" | titlecase }}</h3>
-          <p class="calendar-nav__subtitle">{{ dayCounts().repairs }} entrega(s) · {{ dayCounts().reminders }} recordatorio(s)</p>
+          <p class="calendar-nav__subtitle agenda-dia-tipos">{{dayTypeSummary()}}</p>
+          <p class="calendar-nav__subtitle">{{ resumenAgenda(dayCounts()) }}</p>
         }
       </div>
       <div class="u-flex u-items-center u-gap-2 calendar-nav__actions">
@@ -62,14 +63,28 @@
       </div>
     </div>
 
+    <div class="agenda-tipos" role="group" aria-label="Tipo de entrega">
+      <span class="calendar-legend__label">Tipo de entrega:</span>
+      <button class="day-filter-chip" type="button" [attr.aria-pressed]="tipoEntrega()==='todos'" [class.is-active]="tipoEntrega()==='todos'" (click)="cambiarTipo('todos')">Todos</button>
+      @for(c of categorias;track c.tipo){
+        @if(c.tipo!=='producto'||tieneOtrosProductos()){
+          <button class="day-filter-chip" type="button" [attr.aria-pressed]="tipoEntrega()===c.tipo" [class.is-active]="tipoEntrega()===c.tipo" (click)="cambiarTipo(c.tipo)">
+            <span class="agenda-tipo" aria-hidden="true" [class]="'agenda-tipo--'+c.tipo">{{c.icono}}</span>{{c.etiqueta}}
+          </button>
+        }
+      }
+    </div>
     <div class="calendar-legend">
       <span class="calendar-legend__label">Referencias:</span>
       <div class="calendar-legend__item"><span class="status-dot status-dot--pendiente"></span>Pendiente</div>
       <div class="calendar-legend__item"><span class="status-dot status-dot--en-proceso"></span>En Taller</div>
       <div class="calendar-legend__item"><span class="status-dot status-dot--listo"></span>Listo</div>
       <div class="calendar-legend__item"><span class="status-dot status-dot--recordatorio"></span>Recordatorio</div>
+      <div class="calendar-legend__item"><span class="status-dot status-dot--entregado"></span>Entregado</div>
     </div>
 
+    @if (cargandoEntregas()) { <p class="u-text-sm u-text-muted u-p-3" role="status">Consultando la agenda…</p> }
+    @if (errorEntregas()) { <p class="u-text-sm u-p-3" role="alert">No se pudieron consultar todas las entregas.</p> }
     @if (view() === 'month') {
       <!-- ===== VISTA MES ===== -->
       <div class="calendar-scroll">
@@ -82,23 +97,28 @@
           @for (day of calendarDays(); track day.key) {
             <div
               class="calendar-day"
-              [class.is-outside]="day.isOutside"
+              [class.is-outside]="day.isOutside" [class.dia-festivo]="day.noLaborable" [attr.title]="day.noLaborable?.descripcion ?? null"
               [class.has-events]="day.events.length > 0"
               (click)="openDay(day.key)"
             >
-              <div class="calendar-day__number" [class.is-today]="day.isToday">{{ day.day }}</div>
+              <div class="calendar-day__number" [class.is-today]="day.isToday">{{ day.day }}@if(day.noLaborable){<span class="agenda-festivo-punto" [attr.aria-label]="day.noLaborable.descripcion"></span>}</div>
+              @if(day.tipos.length){
+                <span class="agenda-tipos__mes">
+                  @for(c of day.tipos;track c.tipo){<span class="agenda-tipo" [class]="'agenda-tipo--'+c.tipo" [title]="c.count+' '+c.etiqueta" [attr.aria-label]="c.count+' '+c.etiqueta"><span class="agenda-tipo__extenso">{{c.count}} {{c.tipo==='arreglo' ? (c.count===1 ? 'arreglo' : 'arreglos') : c.tipo==='confeccion' ? (c.count===1 ? 'confección' : 'confecciones') : (c.count===1 ? 'producto' : 'productos')}}</span><span class="agenda-tipo__breve" aria-hidden="true">{{c.icono}} {{c.count}}</span></span>}
+                </span>
+              }
               @if (day.events.length > 0) {
                 <div class="calendar-day__events">
                   @for (event of day.events; track event.type) {
                     <div class="calendar-day__event-row">
-                      <span [class]="'status-dot status-dot--sm status-dot--' + statusClass(event.type)"></span>{{ event.label }}
+                      <span [class]="'status-dot status-dot--sm status-dot--' + agendaStatusClass(event.type)"></span>{{ event.label }}
                     </div>
                   }
                 </div>
                 <!-- Teléfonos: un punto por estado (máx. 3) y "+N" -->
                 <div class="calendar-day__dots" aria-hidden="true">
                   @for (event of day.events.slice(0, 3); track event.type) {
-                    <span [class]="'status-dot status-dot--sm status-dot--' + statusClass(event.type)" [title]="event.label"></span>
+                    <span [class]="'status-dot status-dot--sm status-dot--' + agendaStatusClass(event.type)" [title]="event.label"></span>
                   }
                   @if (day.events.length > 3) {
                     <span class="calendar-day__more">+{{ day.events.length - 3 }}</span>
@@ -111,10 +131,11 @@
       </div>
     } @else if (view() === 'week') {
       <!-- ===== VISTA SEMANA ===== -->
-      <app-week-view [days]="weekDays()" (dayClick)="openDay($event)" (repairClick)="openRepair($event.key, $event.repairId)" />
+      <app-week-view [days]="weekDays()" [verClientes]="access.canView('clientes')" [verPedidos]="access.canView('pedidos')" (dayClick)="openDay($event)" (repairClick)="openRepair($event.key, $event.repairId)" />
     } @else {
       <!-- ===== VISTA DÍA ===== -->
       <div class="day-view">
+        @if(marcaDiaNoLaborable(selectedDate());as marca){<p class="agenda-festivo-texto">{{marca.descripcion}}</p>}
         <div class="day-view__toolbar">
           <div class="day-view__filters">
             <button type="button" class="day-filter-chip" [class.is-active]="dayFilter() === 'all'" (click)="dayFilter.set('all')">Todos</button>
@@ -137,46 +158,51 @@
               <!-- Tarjeta de arreglo (diseño Figma): resumen siempre visible + detalle desplegable -->
               @let repair = event.repair;
               @let expanded = expandedRepairId() === repair.id;
-              <div class="repair-card" [class.is-expanded]="expanded" (click)="toggleRepair(repair.id)">
+              <div class="repair-card" [class.is-expanded]="expanded" [class.agenda-card-enlazada]="access.canView('clientes')">
                 <div class="repair-card__summary">
                   <span [class]="'repair-card__strip status-dot--' + statusClass(repair.status)"></span>
 
                   <div class="repair-card__main">
                     <div class="repair-card__meta">
                       <svg width="13" height="13" class="repair-card__clock" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
-                      <span class="repair-card__time">{{ repair.deliveryTime ? (repair.deliveryTime | time12) : 'Entrega' }}</span>
+                      <span class="repair-card__time">{{ repair.deliveryTime ? (repair.deliveryTime | time12) : 'Sin hora' }}</span>
+                      <span class="agenda-tipo agenda-tipo--arreglo">Arreglo</span>
                       <span [class]="'repair-card__status repair-card__status--' + statusClass(repair.status)">
                         <span [class]="'repair-card__status-dot status-dot--' + statusClass(repair.status)"></span>
-                        {{ statusLabels[repair.status] }}
+                        {{ repair.estadoVisible || statusLabels[repair.status] }}
                       </span>
                     </div>
-                    <p class="repair-card__client">{{ repair.clientName }}</p>
+                    <p class="agenda-numero" [attr.aria-label]="'Número de arreglo ' + (repair.numero ?? repair.id)">#{{ repair.numero ?? repair.id }}</p>
+                    <p class="repair-card__client">
+                      @if (access.canView('clientes')) {
+                        <a class="agenda-cliente agenda-card-link" [routerLink]="['/clientes',repair.clientId]" [queryParams]="{arreglo:repair.id}">{{ repair.clientName }}</a>
+                      } @else { {{ repair.clientName }} }
+                    </p>
                     <p class="repair-card__desc">{{ repair.description }}</p>
                   </div>
 
                   <div class="repair-card__side">
                     <div class="repair-card__balance" [class.is-paid]="repair.balance <= 0">
                       <p class="repair-card__balance-label">Saldo</p>
-                      <p class="repair-card__balance-value">{{ repair.balance | cop }}</p>
+                      <p class="repair-card__balance-value">{{ repair.saldoConocido ? (repair.balance | cop) : 'Por conciliar' }}</p>
                     </div>
-                    <svg class="repair-card__chevron" [class.is-open]="expanded" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>
+                    <button class="btn btn--icon btn--ghost agenda-card-accion" type="button"
+                      [attr.aria-expanded]="expanded" [attr.aria-label]="expanded ? 'Ocultar detalles del arreglo' : 'Ver detalles del arreglo'"
+                      (click)="toggleRepair(repair.id)">
+                      <svg aria-hidden="true" class="repair-card__chevron" [class.is-open]="expanded" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>
+                    </button>
                   </div>
                 </div>
 
                 @if (expanded) {
                   <div class="repair-card__detail" (click)="$event.stopPropagation()">
+                    <p class="agenda-numero agenda-numero--detalle">Arreglo #{{ repair.numero ?? repair.id }}</p>
                     <div class="repair-card__grid">
                       <div class="repair-card__field">
                         <span class="repair-card__field-label">
                           <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>Cliente
                         </span>
                         <span class="repair-card__field-value">{{ repair.clientName }}</span>
-                      </div>
-                      <div class="repair-card__field">
-                        <span class="repair-card__field-label">
-                          <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="4" y1="9" x2="20" y2="9"/><line x1="4" y1="15" x2="20" y2="15"/><line x1="10" y1="3" x2="8" y2="21"/><line x1="16" y1="3" x2="14" y2="21"/></svg>ID
-                        </span>
-                        <span class="repair-card__id">{{ repair.code }}</span>
                       </div>
                       <div class="repair-card__field">
                         <span class="repair-card__field-label">
@@ -200,7 +226,7 @@
                         <div class="repair-card__pay-row">
                           <span>Pago</span>
                           <span class="repair-card__pay-status" [class.is-paid]="repair.balance <= 0">
-                            {{ repair.balance <= 0 ? 'Pagado' : 'Pendiente ' + (repair.balance | cop) }}
+                            {{ !repair.saldoConocido ? 'Por conciliar' : repair.balance <= 0 ? 'Pagado' : 'Pendiente ' + (repair.balance | cop) }}
                           </span>
                         </div>
                         <div class="repair-card__bar">
@@ -226,6 +252,66 @@
                   </div>
                 }
               </div>
+            } @else if (event.kind === 'entrega') {
+              @let clave = claveEntrega(event.item);
+              @let panel = panelEntrega()?.clave === clave ? panelEntrega() : null;
+              <article class="repair-card" [class.is-expanded]="!!panel" [class.entrega-confeccion]="event.item.tipo==='confeccion'" [class.agenda-card-enlazada]="access.canView('clientes')">
+                <div class="repair-card__summary">
+                  <span class="repair-card__strip" [class]="'status-dot--' + agendaStatusClass(estadoAgenda(event.item.estado) || 'archivado')"></span>
+                  <div class="repair-card__main">
+                    @if(event.item.tipo==='confeccion'){
+                      <h4 class="confeccion-encabezado"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h16v12H4zM2 8l3-4h14l3 4M9 4v4M15 4v4M9 13h6"/></svg> Confección sobre medidas</h4>
+                    }
+                    <div class="repair-card__meta">
+                      <span class="repair-card__time">{{event.item.hora ? (event.item.hora | time12) : 'Sin hora'}}</span>
+                      <span class="repair-card__status" [class]="'repair-card__status--'+agendaStatusClass(estadoAgenda(event.item.estado) || 'archivado')"><span class="repair-card__status-dot" [class]="'status-dot--'+agendaStatusClass(estadoAgenda(event.item.estado) || 'archivado')"></span>{{event.item.estado || 'Sin estado'}}</span>
+                      @if(event.item.tipo!=='confeccion'){<span class="agenda-tipo" [class]="'agenda-tipo--'+event.item.tipo">Producto</span>}
+                    </div>
+                    <p class="agenda-numero" [attr.aria-label]="'Número de pedido ' + event.item.id">#{{event.item.id}}</p>
+                    <p class="repair-card__client">
+                      @if (access.canView('clientes')) { <a class="agenda-cliente agenda-card-link" [routerLink]="event.item.pedidoId && access.canView('pedidos') ? ['/clientes',event.item.clienteId,'pedidos'] : ['/clientes',event.item.clienteId]" [queryParams]="event.item.pedidoId && access.canView('pedidos') ? {pedido:event.item.pedidoId} : null">{{event.item.cliente}}</a> }
+                      @else { {{event.item.cliente}} }
+                    </p>
+                    <p class="repair-card__desc">{{event.item.detalle || 'Sin detalle'}}</p>
+                    @if (event.item.documentoNumero) { <p class="u-text-sm u-text-muted">{{event.item.documentoTipo === 'factura' ? 'Factura' : 'Remisión'}} {{event.item.documentoNumero}}</p> }
+                    @if (event.item.referidoPor && event.item.referidoPor !== 'N/A' && event.item.referidoPor !== '0') { <p class="u-text-sm u-text-muted">Referido por: {{event.item.referidoPor}}</p> }
+                  </div>
+                  <div class="repair-card__side">
+                    <button class="btn btn--icon btn--ghost agenda-card-accion" type="button"
+                      [attr.aria-expanded]="!!panel" [attr.aria-controls]="'entrega-'+clave"
+                      [attr.aria-label]="(panel ? 'Ocultar detalles del pedido #' : 'Ver detalles del pedido #')+event.item.id"
+                      (click)="toggleEntrega(event.item)">
+                      <svg aria-hidden="true" class="repair-card__chevron" [class.is-open]="!!panel" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>
+                    </button>
+                  </div>
+                </div>
+                <section [id]="'entrega-'+clave" [hidden]="!panel" class="repair-card__detail entrega-detalle" [attr.aria-label]="'Detalles del pedido #'+event.item.id">
+                  @if (panel) {
+                    @let d = panel.detalle;
+                    <p class="agenda-numero agenda-numero--detalle">Pedido #{{event.item.id}}</p>
+                    <dl class="repair-card__grid entrega-datos">
+                      <div class="repair-card__field"><dt class="repair-card__field-label">Producto</dt><dd class="repair-card__field-value">{{event.item.detalle || 'Sin registrar'}}</dd></div>
+                      <div class="repair-card__field"><dt class="repair-card__field-label">Entrega prevista</dt><dd class="repair-card__field-value">{{event.item.fecha | date:'mediumDate':'+0000'}} · {{(event.item.hora | time12) || 'Sin hora'}}</dd></div>
+                      @if(d){
+                        <div class="repair-card__field"><dt class="repair-card__field-label">Cantidad</dt><dd class="repair-card__field-value">{{d.cantidad ?? 'Sin registrar'}}</dd></div>
+                        @if(d.referencia?.trim()){<div class="repair-card__field"><dt class="repair-card__field-label">Referencia</dt><dd class="repair-card__field-value">{{d.referencia}}</dd></div>}
+                        @if(event.item.tipo==='producto' && d.talla?.trim()){<div class="repair-card__field"><dt class="repair-card__field-label">Talla</dt><dd class="repair-card__field-value">{{d.talla}}</dd></div>}
+                        <div class="repair-card__field"><dt class="repair-card__field-label">Pagos registrados</dt><dd class="repair-card__field-value">{{d.pagado | currency:'COP':'$':'1.0-2'}}</dd></div>
+                        <div class="repair-card__field"><dt class="repair-card__field-label">Saldo</dt><dd class="repair-card__field-value">{{d.saldo===null ? 'Por conciliar' : (d.saldo | currency:'COP':'$':'1.0-2')}}</dd></div>
+                        @if(event.item.tipo==='confeccion'){<div class="repair-card__field"><dt class="repair-card__field-label">Medidas vinculadas</dt><dd class="repair-card__field-value">{{d.toma ? ('Toma #'+d.medida) : 'Sin toma vinculada'}} @if(d.toma && d.fecha_medida){· {{d.fecha_medida | date:'mediumDate':'+0000'}}}</dd></div>}
+                      }
+                    </dl>
+                    @if(panel.estado==='cargando'){<p class="u-text-sm u-text-muted" role="status">Consultando detalles del pedido…</p>}
+                    @if(panel.estado==='error'){<p class="u-text-sm u-text-muted" role="status">No se pudo consultar el detalle completo. Puedes volver a abrirlo para reintentar.</p>}
+                    @if(d){
+                      <div class="repair-card__field"><span class="repair-card__field-label">Observaciones del producto</span><p class="repair-card__text entrega-nota">{{d.observaciones?.trim() || 'Sin observaciones registradas.'}}</p></div>
+                    }
+                    @if(access.canView('pedidos') && event.item.pedidoId){
+                      <div class="repair-card__actions"><a class="btn btn--outline btn--sm" [routerLink]="['/clientes',event.item.clienteId,'pedidos']" [queryParams]="{pedido:event.item.pedidoId}">Abrir pedido completo</a></div>
+                    }
+                  }
+                </section>
+              </article>
             } @else {
               <!-- Tarjeta de recordatorio (diseño Figma) -->
               <div [class]="'reminder-card reminder-card--' + event.reminder.color">
@@ -291,7 +377,7 @@
         <div class="u-grid u-grid-cols-2 u-gap-4">
           <div class="field">
             <label for="reminder-date">Fecha *</label>
-            <input type="date" id="reminder-date" name="date" class="input" required [(ngModel)]="reminderForm.date" #dateCtrl="ngModel" />
+            <input type="date" appFestivos id="reminder-date" name="date" class="input" required [(ngModel)]="reminderForm.date" #dateCtrl="ngModel" />
             <app-field-error [control]="dateCtrl" [form]="f" />
           </div>
           <div class="field">

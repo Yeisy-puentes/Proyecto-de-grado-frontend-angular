@@ -1,6 +1,13 @@
+import { preferenciaTamanoPagina } from '../../core/utils/tamano-pagina';
+import { Paginacion } from '../../core/models/paginacion.model';
+import { EditarPrecio } from '../../shared/components/editar-precio/editar-precio';
+import { inicialesCliente } from '../../core/utils/iniciales-cliente';
+import { HORA_ENTREGA_SUGERIDA, siguienteDiaHabil } from '../../core/utils/calendario-colombia';
+import { DateHolidaysDirective } from '../../shared/components/date-picker-dialog/date-holidays.directive';
+import { BajaTrabajo } from '../../shared/components/baja-trabajo/baja-trabajo';
 import { AuthService } from '../../core/auth/auth.service';
 import { DatePipe } from '@angular/common';
-import { Component, ElementRef, OnDestroy, OnInit, computed, inject, signal, viewChild } from '@angular/core';
+import { Component, ElementRef, OnDestroy, computed, effect, inject, signal, viewChild } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
 import { Client, ClientFormData } from '../../core/models/client.model';
@@ -12,6 +19,7 @@ import {
   REPAIR_STATUSES,
   Repair,
   RepairFormData,
+  mapPayment,
   RepairStatus,
   STATUS_LABELS,
 } from '../../core/models/repair.model';
@@ -20,15 +28,14 @@ import { ConfirmService } from '../../core/services/confirm.service';
 import { PaymentService } from '../../core/services/payment.service';
 import { EmailNotification, RepairService } from '../../core/services/repair.service';
 import { ToastService } from '../../core/services/toast.service';
-import { fromDateKey, nowTime, todayKey } from '../../core/utils/date.utils';
+import { fromDateKey, todayKey } from '../../core/utils/date.utils';
 import { apiErrorMessage } from '../../core/utils/http-error';
 import { urlPage, urlParam } from '../../core/utils/url-state';
 import { ClientFormModal } from '../../shared/components/client-form-modal/client-form-modal';
 import { DatePickerDialog } from '../../shared/components/date-picker-dialog/date-picker-dialog';
 import { FieldError } from '../../shared/forms/field-error/field-error';
 import { FormValidation } from '../../shared/forms/form-validation.directive';
-import { autoPageSize } from '../../shared/components/pagination/auto-page-size';
-import { Pagination, paginate } from '../../shared/components/pagination/pagination';
+import { Pagination } from '../../shared/components/pagination/pagination';
 import { PaymentEditModal } from '../../shared/components/payment-edit-modal/payment-edit-modal';
 import { PaymentMethodSelector } from '../../shared/components/payment-method-selector/payment-method-selector';
 import { SelectDropdown, SelectOption } from '../../shared/components/select-dropdown/select-dropdown';
@@ -51,32 +58,22 @@ function normalizeSearch(value: string): string {
     .trim();
 }
 
-/**
- * Formas en que se puede escribir una fecha en el buscador:
- * 2026-09-30, 30/09/2026, 30/9/2026, 30-09-2026, "30 sept 2026", "30 septiembre", "sept 2026"...
- */
-function dateSearchKeys(dateKey: string | null): string[] {
-  if (!dateKey) return [];
-  const [y, m, d] = dateKey.split('-');
-  const day = String(Number(d));
-  const month = String(Number(m));
-  const name = MONTH_NAMES[Number(m) - 1];
-  const short = name.slice(0, 3);
-  return [
-    dateKey,
-    `${d}/${m}/${y}`,
-    `${day}/${month}/${y}`,
-    `${d}-${m}-${y}`,
-    `${day}-${month}-${y}`,
-    `${day} ${name} ${y}`,
-    `${day} ${short} ${y}`,
-    `${day} ${name.slice(0, 4)} ${y}`, // "30 sept 2026", como lo muestra la tabla
-    `${day} de ${name} de ${y}`,
-  ];
+function fechaBusqueda(valor:string):string|null {
+  const texto=normalizeSearch(valor);
+  let y='',m='',d='';
+  const iso=/^(\d{4})-(\d{1,2})-(\d{1,2})$/.exec(texto);
+  const normal=/^(\d{1,2})[/-](\d{1,2})(?:[/-](\d{4}))?$/.exec(texto);
+  const nombre=/^(\d{1,2})\s+(?:de\s+)?([a-z]+)(?:\s+(?:de\s+)?(\d{4}))?$/.exec(texto);
+  if(iso)[,y,m,d]=iso;
+  else if(normal){[,d,m,y]=normal;y||=todayKey().slice(0,4);}
+  else if(nombre){[,d,,y]=nombre;y||=todayKey().slice(0,4);m=String(MONTH_NAMES.findIndex(n=>nombre[2].length>=3&&n.startsWith(nombre[2]))+1);}
+  else return null;
+  const key=`${y}-${m.padStart(2,'0')}-${d.padStart(2,'0')}`;
+  const stamp=new Date(key+'T00:00:00Z');
+  return !isNaN(stamp.getTime())&&stamp.toISOString().slice(0,10)===key?key:null;
 }
 
 /** Hora de entrega que se propone por defecto (5:30 p. m.); se puede cambiar en el formulario. */
-const DEFAULT_DELIVERY_TIME = '17:30';
 
 interface RepairForm extends Omit<RepairFormData, 'clientId'> {
   /** Abono inicial (solo al crear; luego los pagos se registran en el detalle del cliente). */
@@ -88,10 +85,8 @@ function emptyForm(): RepairForm {
   return {
     description: '',
     status: 'pendiente',
-    receivedDate: todayKey(),
-    receivedTime: nowTime(),
-    deliveryDate: '',
-    deliveryTime: DEFAULT_DELIVERY_TIME,
+    deliveryDate: siguienteDiaHabil(),
+    deliveryTime: HORA_ENTREGA_SUGERIDA,
     cost: 0,
     initialPayment: 0,
     paymentMethod: DEFAULT_PAYMENT_METHOD,
@@ -102,7 +97,7 @@ import { MoneyInput } from '../../shared/forms/money-input.directive';
 
 @Component({
   selector: 'app-repairs',
-  imports: [FormsModule, RouterLink, DatePipe, CopCurrencyPipe, Time12Pipe, StatusBadge, PaymentMethodSelector, PaymentEditModal, ClientFormModal, FieldError, FormValidation, MoneyInput, Pagination, SelectDropdown, DatePickerDialog],
+  imports: [EditarPrecio, DateHolidaysDirective, BajaTrabajo, FormsModule, RouterLink, DatePipe, CopCurrencyPipe, Time12Pipe, StatusBadge, PaymentMethodSelector, PaymentEditModal, ClientFormModal, FieldError, FormValidation, MoneyInput, Pagination, SelectDropdown, DatePickerDialog],
   templateUrl: './repairs.html',
   styleUrl: './repairs.css',
   host: {
@@ -112,7 +107,9 @@ import { MoneyInput } from '../../shared/forms/money-input.directive';
     '(window:wheel)': 'closeStatusMenu()',
   },
 })
-export class Repairs implements OnInit, OnDestroy {
+export class Repairs implements OnDestroy {
+  protected readonly inicialesCliente = inicialesCliente;
+  protected aplicarBaja(id:number):void { this.repairService.reflejarBaja(id); }
   protected readonly access = inject(AuthService);
   private readonly repairService = inject(RepairService);
   private readonly clientService = inject(ClientService);
@@ -122,17 +119,13 @@ export class Repairs implements OnInit, OnDestroy {
   private readonly confirm = inject(ConfirmService);
 
   protected readonly clients = this.clientService.clients;
-  protected readonly loading = this.repairService.loading;
-  protected readonly fromDateKey = fromDateKey;
-
-  async ngOnInit(): Promise<void> {
-    try {
-      await Promise.all([this.repairService.load(), this.clientService.load(), this.paymentService.load()]);
-    } catch (err) {
-      this.toast.error(apiErrorMessage(err, 'No se pudieron cargar los arreglos'));
-    }
+  protected async refrescarPrecio(id: number): Promise<void> {
+    try { await this.repairService.refresh(id); }
+    catch (error) { this.toast.error(apiErrorMessage(error, 'El precio se guardó. Recarga para ver el nuevo saldo.')); }
   }
 
+  protected readonly loading = signal(true);
+  protected readonly fromDateKey = fromDateKey;
   ngOnDestroy(): void {
     clearTimeout(this.searchTimer);
   }
@@ -140,7 +133,7 @@ export class Repairs implements OnInit, OnDestroy {
   // ---------- Filtros ----------
   // Búsqueda, filtro y página se guardan en la URL para conservarlos al volver de otra pantalla.
   protected readonly search = urlParam('buscar', '');
-  protected readonly statusFilter = urlParam<StatusFilter>('estado', 'all', ['all', 'pendiente', 'en_proceso', 'listo', 'entregado']);
+  protected readonly statusFilter = urlParam<StatusFilter>('estado', 'all', ['all', 'pendiente', 'en_proceso', 'listo', 'entregado', 'dado_de_baja']);
 
   protected readonly pillFilters: { value: StatusFilter; label: string }[] = [
     { value: 'all', label: 'Todos' },
@@ -148,56 +141,38 @@ export class Repairs implements OnInit, OnDestroy {
     { value: 'en_proceso', label: 'En Taller' },
     { value: 'listo', label: 'Listos' },
     { value: 'entregado', label: 'Entregados' },
+    {value:'dado_de_baja', label:'Dados de baja'},
   ];
 
-  /**
-   * De la fecha más reciente a la más antigua: por fecha de entrega (o de ingreso si no tiene) y,
-   * dentro del mismo día, por hora. En el filtro Pendientes, al revés: primero los más antiguos.
-   */
-  protected readonly filteredRepairs = computed(() => {
-    const term = normalizeSearch(this.search());
-    const status = this.statusFilter();
-
-    const matches = this.repairService.repairs().filter((r) => {
-      const matchesSearch =
-        !term ||
-        [r.code, String(r.id), r.clientName, r.clientCedula, ...dateSearchKeys(r.deliveryDate), ...dateSearchKeys(r.receivedDate)].some(
-          (value) => normalizeSearch(value).includes(term),
-        );
-      return matchesSearch && (status === 'all' || r.status === status);
-    });
-
-    const direction = status === 'pendiente' ? 1 : -1;
-    return matches.sort(
-      (a, b) =>
-        direction *
-        ((a.deliveryDate ?? a.receivedDate).localeCompare(b.deliveryDate ?? b.receivedDate) ||
-          (a.deliveryTime ?? '').localeCompare(b.deliveryTime ?? '') ||
-          a.id - b.id),
-    );
-  });
-
-  // ---------- Paginación ----------
-  /** Vuelve a la página 1 cada vez que cambia la búsqueda (texto o fecha) o el filtro por estado. */
   protected readonly page = urlPage('pagina', () => [this.search(), this.statusFilter()]);
-
-  private readonly rowsBody = viewChild<ElementRef<HTMLElement>>('rowsBody');
-
-  /** Filas que caben en pantalla sin desplazamiento (10 fijas en celular). */
-  /** Alto vacío al final de la tabla para que conserve su tamaño aunque haya pocos resultados. */
+  protected readonly preferenciaPagina = preferenciaTamanoPagina('arreglos');
+  protected readonly pageSize = this.preferenciaPagina.tamano;
   protected readonly fillHeight = signal(0);
+  protected readonly pagedRepairs = signal<Repair[]>([]);
+  protected readonly paginacion = signal<Paginacion|null>(null);
+  protected readonly conteos = signal<Record<string,number>>({});
+  private readonly clienteDetalle = signal<Client|null>(null);
 
-  protected readonly pageSize = autoPageSize({
-    items: this.filteredRepairs,
-    page: this.page,
-    list: this.rowsBody,
-    itemSelector: 'tr.repair-row',
-    fill: this.fillHeight,
-  });
-
-  protected readonly pagedRepairs = computed(() => paginate(this.filteredRepairs(), this.page(), this.pageSize()));
-
-  /** Índice del primer entregado en "Todos", para mostrar el separador "Entregados". */
+  constructor(){
+    effect(onCleanup=>{
+      const term=this.search().trim(), estado=this.statusFilter(), pagina=this.page(), porPagina=this.pageSize();
+      this.repairService.cambios();
+      const fecha=fechaBusqueda(term);
+      this.loading.set(true);
+      let vigente=true;
+      const timer=setTimeout(async ()=>{
+        try {
+          const r=await this.repairService.consultarPagina({pagina,porPagina,estado,...(fecha?{fecha}:{q:term.slice(0,100)})});
+          if(!vigente)return;
+          this.pagedRepairs.set(r.items);this.paginacion.set(r.paginacion);this.conteos.set(r.conteos);
+          if(r.paginacion.paginaActual!==pagina)this.page.set(r.paginacion.paginaActual);
+        } catch(error) {
+          if(vigente){this.pagedRepairs.set([]);this.paginacion.set(null);this.conteos.set({});this.toast.error(apiErrorMessage(error,'No se pudieron cargar los arreglos'));}
+        } finally { if(vigente)this.loading.set(false); }
+      },200);
+      onCleanup(()=>{vigente=false;clearTimeout(timer);});
+    });
+  }
 
   /** El calendario del buscador escribe la fecha elegida como dd/mm/aaaa. */
   protected onSearchDatePicked(value: string): void {
@@ -210,13 +185,7 @@ export class Repairs implements OnInit, OnDestroy {
   protected readonly datePickerOpen = signal(false);
 
   /** Si la búsqueda actual es una fecha dd/mm/aaaa, su clave yyyy-MM-dd (para abrir el calendario en ella). */
-  protected readonly searchDateKey = computed(() => {
-    const match = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(this.search().trim());
-    if (!match) return null;
-    const [, d, m, y] = match;
-    const key = `${y}-${m.padStart(2, '0')}-${d.padStart(2, '0')}`;
-    return Number.isNaN(fromDateKey(key).getTime()) ? null : key;
-  });
+  protected readonly searchDateKey = computed(() => fechaBusqueda(this.search()));
 
   protected openDatePicker(): void {
     this.datePickerOpen.set(true);
@@ -238,15 +207,11 @@ export class Repairs implements OnInit, OnDestroy {
     this.pillFilters.map((pill) => ({ ...pill, count: this.countByStatus(pill.value) })),
   );
 
-  protected countByStatus(status: StatusFilter): number {
-    return status === 'all'
-      ? this.repairService.repairs().length
-      : this.repairService.repairs().filter((r) => r.status === status).length;
-  }
+  protected countByStatus(status: StatusFilter): number { return this.conteos()[status]??0; }
 
-  /** Método del último pago registrado para el arreglo. */
   protected lastMethod(repair: Repair): PaymentMethod | null {
-    return this.paymentService.lastMethodByRepair().get(repair.id)?.method ?? null;
+    if (!repair.ultimoMetodo) return null;
+    return mapPayment({id_pago:0,id_arreglo:repair.id,monto:0,fecha_pago:null,id_tipo_pago:null,tipo_pago:repair.ultimoMetodo}).method;
   }
 
   protected paymentLabel(method: PaymentMethod): string {
@@ -263,7 +228,7 @@ export class Repairs implements OnInit, OnDestroy {
    * como atrasados: ya están terminados), 'today' si se entrega hoy.
    */
   protected deliveryAlert(repair: Repair): { kind: 'overdue' | 'today'; label: string } | null {
-    if (repair.status === 'entregado' || !repair.deliveryDate) return null;
+    if (repair.status === 'entregado' || repair.status === 'dado_de_baja' || !repair.deliveryDate) return null;
     const today = todayKey();
     if (repair.deliveryDate === today) return { kind: 'today', label: 'Entrega hoy' };
     if (repair.deliveryDate < today && (repair.status === 'pendiente' || repair.status === 'en_proceso')) {
@@ -353,6 +318,7 @@ export class Repairs implements OnInit, OnDestroy {
   protected readonly savingPayment = signal(false);
 
   protected openPayment(repair: Repair): void {
+    if (repair.status === 'pendiente') return;
     this.paymentRepair.set(repair);
     this.paymentAmount.set('');
     this.paymentMethod.set(DEFAULT_PAYMENT_METHOD);
@@ -364,8 +330,7 @@ export class Repairs implements OnInit, OnDestroy {
 
   /** Muestra el monto con separador de miles mientras se escribe (30000 -> 30.000). */
   protected onPaymentAmountInput(value: string): void {
-    const digits = value.replace(/[^\d]/g, '');
-    this.paymentAmount.set(digits ? Number(digits).toLocaleString('es-CO') : '');
+    this.paymentAmount.set(value.replace(/[^\d.,]/g, ''));
   }
 
   protected payFullBalance(repair: Repair): void {
@@ -375,7 +340,7 @@ export class Repairs implements OnInit, OnDestroy {
   protected async submitPayment(): Promise<void> {
     const repair = this.paymentRepair();
     if (!repair) return;
-    const amount = Number(this.paymentAmount().replace(/[^\d]/g, ''));
+    const amount = Number(this.paymentAmount().replace(/\./g, '').replace(',', '.'));
     const method = this.paymentMethod();
     if (!amount) {
       this.toast.error('Ingresa un monto válido.');
@@ -396,7 +361,7 @@ export class Repairs implements OnInit, OnDestroy {
       this.toast.success(
         remaining > 0
           ? `Pago de $${amount.toLocaleString('es-CO')} registrado en ${repair.code}. Saldo: $${remaining.toLocaleString('es-CO')}.`
-          : `${repair.code} quedó pagado por completo.`,
+          : repair.status === 'entregado' ? `${repair.code} quedó pagado por completo.` : `${repair.code} quedó pagado y entregado.`,
       );
       this.paymentRepair.set(null);
     } catch (err) {
@@ -412,7 +377,7 @@ export class Repairs implements OnInit, OnDestroy {
   /** Se busca en la lista para que el panel se actualice solo al cambiar estado o registrar pagos. */
   protected readonly detailRepair = computed(() => {
     const id = this.detailId();
-    return id === null ? null : (this.repairService.repairs().find((r) => r.id === id) ?? null);
+    return id === null ? null : (this.pagedRepairs().find((r) => r.id === id) ?? null);
   });
 
   protected readonly detailPayments = computed(() => {
@@ -420,12 +385,12 @@ export class Repairs implements OnInit, OnDestroy {
     return this.paymentService
       .payments()
       .filter((p) => p.repairId === id)
-      .sort((a, b) => b.date.localeCompare(a.date) || b.id - a.id);
+      .sort((a, b) => (b.date ?? '').localeCompare(a.date ?? '') || b.id - a.id);
   });
 
   protected readonly detailClient = computed(() => {
     const repair = this.detailRepair();
-    return repair ? (this.clients().find((c) => c.id === repair.clientId) ?? null) : null;
+    return repair && this.clienteDetalle()?.id===repair.clientId ? this.clienteDetalle() : null;
   });
 
   protected openDetail(repair: Repair, event: MouseEvent): void {
@@ -433,6 +398,12 @@ export class Repairs implements OnInit, OnDestroy {
     if ((event.target as HTMLElement).closest('button, a')) return;
     this.statusMenu.set(null);
     this.detailId.set(repair.id);
+    this.clienteDetalle.set(null);
+    if (this.access.canView('clientes')) void this.clientService.fetchById(repair.clientId).then(c=>{
+      if(this.detailId()===repair.id)this.clienteDetalle.set(c);
+    }).catch(()=>{});
+    void this.paymentService.syncRepair(repair.id).catch(error=>this.toast.error(apiErrorMessage(error,'No se pudieron cargar los pagos')));
+
   }
 
   protected closeDetail(): void {
@@ -468,10 +439,8 @@ export class Repairs implements OnInit, OnDestroy {
     this.form = {
       description: repair.description,
       status: repair.status,
-      receivedDate: repair.receivedDate,
-      receivedTime: repair.receivedTime ?? '',
       deliveryDate: repair.deliveryDate ?? '',
-      deliveryTime: repair.deliveryTime ?? DEFAULT_DELIVERY_TIME,
+      deliveryTime: repair.deliveryTime ?? '',
       cost: repair.cost,
       initialPayment: 0,
       paymentMethod: DEFAULT_PAYMENT_METHOD,
@@ -529,22 +498,22 @@ export class Repairs implements OnInit, OnDestroy {
       this.toast.error('Selecciona un cliente para el arreglo.');
       return;
     }
-    if (this.form.deliveryDate && this.form.deliveryDate < this.form.receivedDate) {
+    const editingRepair = this.editing();
+    if (!editingRepair && (!this.form.deliveryDate || !this.form.deliveryTime)) {
+      this.toast.error('Ingresa la fecha y la hora estimadas de entrega.');
+      return;
+    }
+    if (editingRepair?.receivedDate && this.form.deliveryDate && this.form.deliveryDate < editingRepair.receivedDate) {
       this.toast.error('La fecha de entrega no puede ser anterior a la fecha de recepción.');
       return;
     }
     if (
-      this.form.deliveryDate === this.form.receivedDate &&
-      this.form.receivedTime &&
+      editingRepair?.receivedDate && this.form.deliveryDate === editingRepair.receivedDate &&
+      editingRepair.receivedTime &&
       this.form.deliveryTime &&
-      this.form.deliveryTime < this.form.receivedTime
+      this.form.deliveryTime < editingRepair.receivedTime
     ) {
       this.toast.error('La hora de entrega no puede ser anterior a la hora de recepción el mismo día.');
-      return;
-    }
-    const editingRepair = this.editing();
-    if (editingRepair && Number(this.form.cost) < editingRepair.paid) {
-      this.toast.error('El costo total no puede ser menor a lo que ya se ha pagado.');
       return;
     }
     const initialPayment = Number(this.form.initialPayment) || 0;
@@ -563,8 +532,6 @@ export class Repairs implements OnInit, OnDestroy {
       clientId: client.id,
       description: this.form.description,
       status: this.form.status,
-      receivedDate: this.form.receivedDate,
-      receivedTime: this.form.receivedTime,
       deliveryDate: this.form.deliveryDate,
       deliveryTime: this.form.deliveryDate ? this.form.deliveryTime : '',
       cost: Number(this.form.cost) || 0,

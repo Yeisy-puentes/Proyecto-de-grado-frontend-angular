@@ -1,13 +1,24 @@
+import { preferenciaTamanoPagina } from '../../core/utils/tamano-pagina';
+import { EditarPrecio } from '../../shared/components/editar-precio/editar-precio';
+import { inicialesCliente } from '../../core/utils/iniciales-cliente';
+import { DateHolidaysDirective } from '../../shared/components/date-picker-dialog/date-holidays.directive';
+import { HistorialCompras } from '../../shared/components/historial-compras/historial-compras';
+import { RepairPaymentPanel } from '../../shared/components/repair-payment-panel/repair-payment-panel';
+import { BajaTrabajo } from '../../shared/components/baja-trabajo/baja-trabajo';
+import { RouterLink } from '@angular/router';
 import { AuthService } from '../../core/auth/auth.service';
+import { HttpClient } from '@angular/common/http';
+import { firstValueFrom } from 'rxjs';
+import { environment } from '../../../environments/environment';
 import { DatePipe, Location } from '@angular/common';
-import { Component, ElementRef, OnInit, computed, inject, input, signal, viewChild } from '@angular/core';
+import { afterNextRender, Component, ElementRef, Injector, OnInit, computed, effect, inject, input, signal, untracked, viewChild } from '@angular/core';
 import { ActivatedRoute, Router } from '@angular/router';
 import { Client, ClientFormData } from '../../core/models/client.model';
 import { DEFAULT_PAYMENT_METHOD, PAYMENT_METHODS, Payment, PaymentMethod, Repair, RepairStatus } from '../../core/models/repair.model';
 import { ClientService } from '../../core/services/client.service';
 import { ConfirmService } from '../../core/services/confirm.service';
 import { PaymentService } from '../../core/services/payment.service';
-import { RepairService } from '../../core/services/repair.service';
+import { RepairService, ResumenArreglos } from '../../core/services/repair.service';
 import { ToastService } from '../../core/services/toast.service';
 import { fromDateKey } from '../../core/utils/date.utils';
 import { apiErrorMessage } from '../../core/utils/http-error';
@@ -15,23 +26,28 @@ import { urlPage, urlParam } from '../../core/utils/url-state';
 import { ClientFormModal } from '../../shared/components/client-form-modal/client-form-modal';
 import { NewRepairModal } from '../../shared/components/new-repair-modal/new-repair-modal';
 import { pageMinHeight } from '../../shared/components/pagination/page-min-height';
-import { Pagination, paginate } from '../../shared/components/pagination/pagination';
+import { Pagination } from '../../shared/components/pagination/pagination';
 import { PaymentEditModal } from '../../shared/components/payment-edit-modal/payment-edit-modal';
 import { PaymentMethodSelector } from '../../shared/components/payment-method-selector/payment-method-selector';
 import { StatusBadge } from '../../shared/components/status-badge/status-badge';
 import { CopCurrencyPipe } from '../../shared/pipes/cop-currency.pipe';
 import { Time12Pipe } from '../../shared/pipes/time12.pipe';
 
-/** Arreglos por página en el historial del cliente. */
-const HISTORY_PAGE_SIZE = 5;
+const ORDER_STATUS = { Pendiente: 'pendiente', 'En confección': 'en_proceso', Listo: 'listo' } as const;
+type PedidoActivo = {
+  id: string; numero: string; producto: string; estado: keyof typeof ORDER_STATUS;
+  modalidad: 'talla' | 'a_medida' | null; prevista: string | null; hora: string | null;
+};
+type PedidosActivosResponse = { pedidos: PedidoActivo[]; total: number; pagina: number };
 
 @Component({
   selector: 'app-client-detail',
-  imports: [DatePipe, CopCurrencyPipe, Time12Pipe, StatusBadge, PaymentMethodSelector, PaymentEditModal, ClientFormModal, NewRepairModal, Pagination],
+  imports: [EditarPrecio, DateHolidaysDirective, HistorialCompras, RepairPaymentPanel, BajaTrabajo, RouterLink, DatePipe, CopCurrencyPipe, Time12Pipe, StatusBadge, PaymentMethodSelector, PaymentEditModal, ClientFormModal, NewRepairModal, Pagination],
   templateUrl: './client-detail.html',
   styleUrl: './client-detail.css',
 })
 export class ClientDetail implements OnInit {
+  protected aplicarBaja(id:number):void { this.repairService.reflejarBaja(id); }
   protected readonly access = inject(AuthService);
   private readonly clientService = inject(ClientService);
   private readonly repairService = inject(RepairService);
@@ -39,40 +55,121 @@ export class ClientDetail implements OnInit {
   private readonly toast = inject(ToastService);
   private readonly confirm = inject(ConfirmService);
   private readonly location = inject(Location);
+  private readonly http = inject(HttpClient, { optional: true });
   private readonly router = inject(Router);
+  private readonly route = inject(ActivatedRoute);
 
   /** Se llegó desde otra pantalla de la app: "Volver" regresa a ella tal como estaba (página, búsqueda). */
   private readonly cameFromApp = !!(this.router.currentNavigation() ?? this.router.lastSuccessfulNavigation())?.previousNavigation;
-  /** La URL ya trae la página del historial (p. ej. al recargar): se respeta en vez de calcularla. */
-  private readonly pageFromUrl = inject(ActivatedRoute).snapshot.queryParamMap.has('pagina');
 
   /** Parámetro de ruta :id (enlazado con withComponentInputBinding). */
   readonly id = input.required<string>();
   /** ?arreglo=ID (viene de "Entregar" en Arreglos): ese arreglo se abre al cargar. */
   readonly arreglo = input<string>();
+  readonly venta = input<string>();
+  readonly saldo = input<string>();
+  protected readonly compras = viewChild<HistorialCompras>('comprasCliente');
+  private readonly injector = inject(Injector);
 
   protected readonly fromDateKey = fromDateKey;
+  protected readonly invertirHistorial = (abierto: boolean) => !abierto;
+  protected readonly historialArreglosAbierto = signal(false);
+  protected readonly historialVentasAbierto = signal(false);
+  protected readonly arreglosActivosVisibles = signal<Repair[]>([]);
+  protected readonly paginaArreglosActivos = signal(1);
+  protected readonly totalArreglosActivos = signal(0);
+  protected readonly errorActivos = signal(false);
+  protected readonly cargandoActivos = signal(true);
+  private solicitudActivos = 0;
+  protected async cargarArreglosActivos(pagina = this.paginaArreglosActivos()): Promise<void> {
+    const solicitud = ++this.solicitudActivos;
+    this.cargandoActivos.set(true);
+    this.errorActivos.set(false);
+    try {
+      const r = await this.repairService.consultarPagina({
+        id_cliente: this.id(), vista: 'activos-cliente', pagina, porPagina: 5,
+      });
+      if (solicitud !== this.solicitudActivos) return;
+      this.arreglosActivosVisibles.set(r.items);
+      this.totalArreglosActivos.set(r.paginacion.totalRegistros);
+      this.paginaArreglosActivos.set(r.paginacion.paginaActual);
+    } catch {
+      if (solicitud === this.solicitudActivos) this.errorActivos.set(true);
+    } finally {
+      if (solicitud === this.solicitudActivos) this.cargandoActivos.set(false);
+    }
+  }
+  protected readonly pedidosActivos = signal<PedidoActivo[]>([]);
+  protected readonly totalPedidosActivos = signal(0);
+  protected readonly paginaPedidosActivos = signal(1);
+  protected readonly preferenciaPagina = preferenciaTamanoPagina('pedidos-activos');
+  protected readonly tamanoPedidosActivos = this.preferenciaPagina.tamano;
+  protected readonly cargandoPedidosActivos = signal(false);
+  protected readonly errorPedidosActivos = signal(false);
+  protected readonly estadoPedido = ORDER_STATUS;
+  private solicitudPedidos = 0;
+
+  protected async cargarPedidosActivos(pagina = 1): Promise<void> {
+    if (!this.access.canView('pedidos') || !this.http) return;
+    const solicitud = ++this.solicitudPedidos;
+    this.cargandoPedidosActivos.set(true);
+    this.errorPedidosActivos.set(false);
+    try {
+      const r = await firstValueFrom(this.http.get<PedidosActivosResponse>(
+        environment.apiUrl + '/pedidos-productos/clientes/' + Number(this.id()),
+        { params: { activos: '1', pagina, porPagina: this.tamanoPedidosActivos() } },
+      ));
+      if (solicitud !== this.solicitudPedidos) return;
+      this.pedidosActivos.set(r.pedidos.filter(p => Object.hasOwn(ORDER_STATUS, p.estado)));
+      this.totalPedidosActivos.set(r.total);
+      this.paginaPedidosActivos.set(r.pagina);
+    } catch {
+      if (solicitud === this.solicitudPedidos) this.errorPedidosActivos.set(true);
+    } finally {
+      if (solicitud === this.solicitudPedidos) this.cargandoPedidosActivos.set(false);
+    }
+  }
+
+  protected abrirVenta(): void {
+    this.historialVentasAbierto.set(true);
+    afterNextRender(() => this.compras()?.abrirVenta(), { injector: this.injector });
+  }
+
+  protected verVentasConSaldo(): void {
+    this.historialVentasAbierto.set(true);
+    afterNextRender(() => this.compras()?.verPendientes(), { injector: this.injector });
+  }
+
+  protected abrirArregloDesdeResumen(repair: Repair): void {
+    this.abrirArregloExacto(repair.id);
+  }
+  private abrirArregloExacto(id: number): void {
+    this.statusFilter.set('all');
+    this.searchId.set('');
+    this.dateFrom.set('');
+    this.dateTo.set('');
+    this.conSaldo.set(false);
+    this.exacto.set(id);
+    this.historyPage.set(1);
+    this.historialArreglosAbierto.set(true);
+  }
+  protected async refrescarPrecio(id: number): Promise<void> {
+    try { await this.repairService.refresh(id); }
+    catch (error) { this.toast.error(apiErrorMessage(error, 'El precio se guardó. Recarga para ver el nuevo saldo.')); }
+  }
+
   protected readonly loading = signal(true);
   protected readonly client = signal<Client | null>(null);
 
   async ngOnInit(): Promise<void> {
     try {
-      const [client] = await Promise.all([
-        this.clientService.fetchById(Number(this.id())),
-        this.repairService.load(),
-      ]);
-      this.client.set(client);
-      // Si viene de "Entregar", se abre ese arreglo; si no, igual que en la maqueta,
-      // el primer arreglo aún no entregado.
-      const requested = this.clientRepairs().find((r) => r.id === Number(this.arreglo()));
-      const toOpen = requested ?? this.clientRepairs().find((r) => r.status !== 'entregado');
-      if (toOpen) {
-        if (requested || !this.pageFromUrl) this.showPageOf(toOpen);
-        this.expand(toOpen);
-      }
-      if (requested) {
-        setTimeout(() => document.getElementById(`repair-${requested.id}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' }));
-      }
+      this.client.set(await this.clientService.fetchById(Number(this.id())));
+      void this.cargarPedidosActivos();
+      if (this.pedidoSaldo() || this.route.snapshot.fragment === 'compras-cliente') this.historialVentasAbierto.set(true);
+      if (this.route.snapshot.fragment === 'history') this.historialArreglosAbierto.set(true);
+      if (this.venta()==='1' && this.access.canManage('pedidos')) this.abrirVenta();
+      const requested = Number(this.arreglo());
+      if (Number.isSafeInteger(requested) && requested !== 0) this.abrirArregloExacto(requested);
     } catch (err) {
       this.toast.error(apiErrorMessage(err, 'No se pudo cargar el cliente'));
     } finally {
@@ -81,6 +178,8 @@ export class ClientDetail implements OnInit {
   }
 
   /** Vuelve atrás en el historial (conserva la página de la lista); si se abrió directo, va a /clientes. */
+  protected readonly inicialesCliente = inicialesCliente;
+
   protected goBack(): void {
     if (this.cameFromApp) this.location.back();
     else this.router.navigate(['/clientes']);
@@ -92,13 +191,7 @@ export class ClientDetail implements OnInit {
   /** Al registrarlo, se limpia el filtro y se abre el arreglo nuevo en el historial. */
   protected onRepairCreated(repair: Repair): void {
     this.newRepairOpen.set(false);
-    this.searchId.set('');
-    this.statusFilter.set('all');
-    this.dateFrom.set('');
-    this.dateTo.set('');
-    this.showPageOf(repair);
-    this.expand(repair);
-    setTimeout(() => document.getElementById(`repair-${repair.id}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' }));
+    this.abrirArregloExacto(repair.id);
   }
 
   // ---------- Editar cliente ----------
@@ -116,62 +209,126 @@ export class ClientDetail implements OnInit {
     }
   }
 
-  protected readonly clientRepairs = computed(() =>
-    this.repairService
-      .repairs()
-      .filter((r) => r.clientId === Number(this.id()))
-      .sort((a, b) => b.receivedDate.localeCompare(a.receivedDate) || b.id - a.id),
-  );
-
-  // ---------- Saldo pendiente ----------
+  protected readonly pedidoSaldo = computed(() => /^pedido-\d+$/.test(this.saldo() ?? '')
+    ? this.saldo()!.slice('pedido-'.length) : null);
+  protected verArreglosConSaldo(): void {
+    this.historialArreglosAbierto.set(true);
+    this.statusFilter.set('all');
+    this.searchId.set('');
+    this.dateFrom.set('');
+    this.dateTo.set('');
+    this.exacto.set(null);
+    this.conSaldo.set(true);
+    this.historyPage.set(1);
+    afterNextRender(()=>document.getElementById('history')?.scrollIntoView?.({block:'start'}), {injector:this.injector});
+  }
+  protected readonly resumenArreglos = signal<ResumenArreglos | null>(null);
+  private solicitudResumen = 0;
+  private async cargarResumen(cliente: string): Promise<void> {
+    const solicitud = ++this.solicitudResumen;
+    try {
+      const r = await this.repairService.consultarPagina({ id_cliente: cliente, vista: 'resumen-cliente', pagina: 1, porPagina: 1 });
+      if (solicitud === this.solicitudResumen) this.resumenArreglos.set(r.resumen ?? null);
+    } catch {
+      if (solicitud === this.solicitudResumen) this.resumenArreglos.set(null);
+    }
+  }
   protected readonly stats = computed(() => {
-    const withDebt = this.clientRepairs().filter((r) => r.balance > 0);
+    const resumen = this.resumenArreglos();
+    const arreglos = Math.round(Number(resumen?.pendiente ?? 0) * 100);
+    const canViewVentas = this.access.canView('pedidos');
+    const compras = this.compras();
+    const saldo = canViewVentas ? compras?.saldoVentas() : null;
+    const ventas = saldo ? Math.round(Number(saldo.pendiente) * 100) : null;
+    const porConciliar = Number(resumen?.porConciliar ?? 0) > 0 || Number(saldo?.porConciliar ?? 0) > 0;
     return {
-      pending: withDebt.reduce((sum, r) => sum + r.balance, 0),
-      withDebt: withDebt.length,
+      cantidadArreglos: Number(resumen?.cantidad ?? 0), cantidadPedidos: saldo?.cantidad ?? null,
+      arreglos: arreglos / 100, ventas: ventas === null ? null : ventas / 100,
+      pending: (arreglos + (ventas ?? 0)) / 100, canViewVentas, porConciliar,
+      totalDisponible: resumen !== null && (!canViewVentas || ventas !== null),
+      cargandoVentas: canViewVentas && (!compras || compras.cargandoSaldoVentas()),
     };
   });
 
   // ---------- Filtros ----------
   // Filtros y página del historial en la URL, para conservarlos al recargar o volver.
   protected readonly searchId = urlParam('buscar', '');
-  protected readonly statusFilter = urlParam<RepairStatus | 'all'>('estado', 'all', ['all', 'pendiente', 'en_proceso', 'listo', 'entregado']);
+  protected readonly statusFilter = urlParam<RepairStatus | 'all'>('estado', 'all', ['all', 'pendiente', 'en_proceso', 'listo', 'entregado', 'dado_de_baja']);
   protected readonly dateFrom = urlParam('desde', '');
   protected readonly dateTo = urlParam('hasta', '');
 
-  protected readonly filteredRepairs = computed(() => {
-    const term = this.searchId().trim().toLowerCase();
-    const status = this.statusFilter();
-    const from = this.dateFrom();
-    const to = this.dateTo();
-    return this.clientRepairs().filter(
-      (r) =>
-        (!term || r.code.toLowerCase().includes(term) || String(r.id).includes(term)) &&
-        (status === 'all' || r.status === status) &&
-        (!from || r.receivedDate >= from) &&
-        (!to || r.receivedDate <= to),
-    );
-  });
-
-  // ---------- Paginación del historial ----------
-  protected readonly historyPageSize = HISTORY_PAGE_SIZE;
-  /** Vuelve a la página 1 cada vez que cambia algún filtro. */
-  protected readonly historyPage = urlPage('pagina', () => [this.searchId(), this.statusFilter(), this.dateFrom(), this.dateTo()]);
-  protected readonly pagedRepairs = computed(() => paginate(this.filteredRepairs(), this.historyPage(), HISTORY_PAGE_SIZE));
-
+  protected readonly exacto = signal<number | null>(null);
+  protected readonly conSaldo = signal(false);
+  protected readonly preferenciaHistorial = preferenciaTamanoPagina('historial-arreglos');
+  protected readonly historyPageSize = this.preferenciaHistorial.tamano;
+  protected readonly historyPage = urlPage('pagina', () => [this.searchId(), this.statusFilter(), this.dateFrom(), this.dateTo(), this.exacto(), this.conSaldo(), this.historyPageSize()]);
+  protected readonly pagedRepairs = signal<Repair[]>([]);
+  protected readonly historyTotal = signal(0);
+  protected readonly historyActual = signal(1);
+  protected readonly historyLoading = signal(false);
+  protected readonly historyError = signal(false);
+  private readonly reintento = signal(0);
+  private solicitudHistorial = 0;
+  protected recargarHistorial(): void { this.reintento.update(n => n + 1); }
+  protected limpiarFiltroEspecial(): void { this.exacto.set(null); this.conSaldo.set(false); }
   private readonly historyList = viewChild<ElementRef<HTMLElement>>('historyList');
-  /** Alto de una página completa del historial (medido con arreglos cerrados): no se encoge al filtrar (0 en celular). */
   protected readonly historyMinHeight = pageMinHeight({
     list: this.historyList,
     itemSelector: ':scope > .repair-item:not(:has(.expanded-panel))',
-    pageSize: () => HISTORY_PAGE_SIZE,
+    pageSize: this.historyPageSize,
     items: this.pagedRepairs,
   });
 
-  /** Cambia a la página donde está ese arreglo (al abrirlo desde otra pantalla o al crearlo). */
-  private showPageOf(repair: Repair): void {
-    const index = this.filteredRepairs().findIndex((r) => r.id === repair.id);
-    if (index >= 0) this.historyPage.set(Math.floor(index / HISTORY_PAGE_SIZE) + 1);
+  constructor() {
+    effect(() => {
+      const cliente = this.client();
+      this.repairService.cambios();
+      if (!cliente) return;
+      void this.cargarResumen(String(cliente.id));
+    });
+    effect(() => {
+      const cliente = this.client();
+      this.repairService.cambios();
+      if (!cliente) return;
+      // El método lee la página actual, pero cambiar de página nunca vuelve a cargar el resumen.
+      untracked(() => void this.cargarArreglosActivos());
+    });
+    effect(onCleanup => {
+      const cliente = this.client();
+      const abierta = this.historialArreglosAbierto();
+      this.repairService.cambios();
+      this.reintento();
+      if (!cliente || !abierta) return;
+      const desde = this.dateFrom(), hasta = this.dateTo(), exacto = this.exacto();
+      const params = {
+        id_cliente: cliente.id, vista: 'historial', pagina: this.historyPage(), porPagina: this.historyPageSize(),
+        estado: this.statusFilter(), q: this.searchId().trim(),
+        ...(desde && { desde }), ...(hasta && { hasta }),
+        ...(exacto !== null && { id_arreglo: exacto }), ...(this.conSaldo() && { conSaldo: '1' }),
+      };
+      const carga = ++this.solicitudHistorial;
+      this.historyLoading.set(true);
+      this.historyError.set(false);
+      const timer = setTimeout(() => void this.cargarHistorial(params, carga, exacto), 180);
+      onCleanup(() => { clearTimeout(timer); ++this.solicitudHistorial; });
+    });
+  }
+  private async cargarHistorial(params: Record<string, string | number>, solicitud: number, exacto: number | null): Promise<void> {
+    try {
+      const r = await this.repairService.consultarPagina(params);
+      if (solicitud !== this.solicitudHistorial) return;
+      this.historyTotal.set(r.paginacion.totalRegistros);
+      this.historyActual.set(r.paginacion.paginaActual);
+      this.pagedRepairs.set(r.items);
+      if (exacto !== null && r.items[0] && this.expandedId() !== exacto) {
+        void this.expand(r.items[0]);
+        afterNextRender(() => document.getElementById('repair-' + exacto)?.scrollIntoView?.({block:'start'}), { injector: this.injector });
+      }
+    } catch {
+      if (solicitud === this.solicitudHistorial) this.historyError.set(true);
+    } finally {
+      if (solicitud === this.solicitudHistorial) this.historyLoading.set(false);
+    }
   }
 
   // ---------- Panel expandido (pagos / entregar) ----------
@@ -204,7 +361,7 @@ export class ClientDetail implements OnInit {
   protected readonly editingPayment = signal<Payment | null>(null);
   protected readonly editingPaymentRepair = computed(() => {
     const payment = this.editingPayment();
-    return payment ? (this.clientRepairs().find((r) => r.id === payment.repairId) ?? null) : null;
+    return payment ? (this.pagedRepairs().find((r) => r.id === payment.repairId) ?? null) : null;
   });
 
   /** Después de editar o eliminar, se recarga el historial del arreglo abierto. */
@@ -220,28 +377,64 @@ export class ClientDetail implements OnInit {
     }
   }
 
-  /** Registra todo el saldo pendiente con el método elegido en "Registrar Pago". */
+  protected canWorkOnRepair(repair: Repair): boolean {
+    return this.access.canManage('arreglos') && !repair.estadoVisible &&
+      ['pendiente', 'en_proceso', 'listo'].includes(repair.status);
+  }
+
+  protected canRegisterPayment(repair: Repair): boolean {
+    return this.access.canManage('arreglos') && !repair.estadoVisible &&
+      ['en_proceso', 'listo', 'entregado'].includes(repair.status) &&
+      repair.saldoConocido && repair.balance > 0;
+  }
+
+  protected async advancePendingRepair(repair: Repair, status: 'en_proceso' | 'listo'): Promise<void> {
+    if (this.busy() || !this.canWorkOnRepair(repair) || repair.status !== 'pendiente') return;
+    this.busy.set(true);
+    try {
+      const { email } = await this.repairService.changeStatus(repair.id, status);
+      this.toast.success(`${repair.code} pasó a ${status === 'listo' ? 'Listo' : 'En Taller'}.`);
+      if (email) {
+        if (email.enviado) this.toast.info('Se notificó al cliente por correo.');
+        else this.toast.info(`No se envió el correo: ${email.motivo ?? 'motivo desconocido'}.`);
+      }
+    } catch (err) {
+      this.toast.error(apiErrorMessage(err, 'No se pudo cambiar el estado'));
+    } finally {
+      this.busy.set(false);
+    }
+  }
+
+  /** Saldar el arreglo registra la entrega solo si aún no se había entregado. */
   protected async registerPayment(repair: Repair): Promise<void> {
+    if (this.busy() || !this.canRegisterPayment(repair)) return;
     const method = this.paymentMethod();
     if (!method) {
       this.toast.error('Selecciona el método de pago.');
       return;
     }
+    const alreadyDelivered = repair.status === 'entregado';
     const amount = repair.balance;
     const methodLabel = PAYMENT_METHODS.find((m) => m.value === method)?.label ?? method;
     const ok = await this.confirm.ask({
       title: 'Registrar pago',
-      message: `¿Registrar pago de $${amount.toLocaleString('es-CO')} en ${methodLabel}?`,
-      confirmLabel: 'Registrar',
+      message: alreadyDelivered
+        ? `¿Registrar el saldo de $${amount.toLocaleString('es-CO')} en ${methodLabel}?`
+        : `¿Registrar el saldo de $${amount.toLocaleString('es-CO')} en ${methodLabel} y marcar el arreglo como entregado?`,
+      confirmLabel: alreadyDelivered ? 'Registrar pago' : 'Registrar y entregar',
       tone: 'warning',
     });
-    if (!ok) return;
+    if (!ok || this.busy()) return;
     this.busy.set(true);
     try {
       const payment = await this.paymentService.create(repair.id, amount, method);
-      this.payments.update((list) => [...list, payment]);
-      this.paymentMethod.set(DEFAULT_PAYMENT_METHOD);
-      this.toast.success(`Pago de $${amount.toLocaleString('es-CO')} registrado en ${repair.code}.`);
+      if (this.expandedId() === repair.id) {
+        this.payments.update((list) => [...list.filter(p => p.id !== payment.id), payment]);
+        this.paymentMethod.set(DEFAULT_PAYMENT_METHOD);
+      }
+      this.toast.success(alreadyDelivered
+        ? `Pago registrado para ${repair.code}.`
+        : `Pago registrado. ${repair.code} quedó entregado.`);
     } catch (err) {
       // El backend valida que el monto no supere el saldo pendiente.
       this.toast.error(apiErrorMessage(err, 'No se pudo registrar el pago'));
@@ -251,15 +444,7 @@ export class ClientDetail implements OnInit {
   }
 
   protected async markDelivered(repair: Repair): Promise<void> {
-    if (repair.balance > 0) {
-      const ok = await this.confirm.ask({
-        title: 'Arreglo con saldo pendiente',
-        message: `${repair.code} aún debe $${repair.balance.toLocaleString('es-CO')}. ¿Marcarlo como entregado de todas formas?`,
-        confirmLabel: 'Entregar',
-        tone: 'warning',
-      });
-      if (!ok) return;
-    }
+    if (this.busy() || !this.canWorkOnRepair(repair) || repair.status === 'pendiente' || !repair.saldoConocido || repair.balance > 0) return;
     this.busy.set(true);
     try {
       await this.repairService.markDelivered(repair.id);

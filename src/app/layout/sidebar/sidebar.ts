@@ -1,3 +1,4 @@
+import { puedeRegistrarPagosMasivos } from '../../core/auth/pagos-masivos';
 import { Component, computed, inject, signal } from '@angular/core';
 import { RouterLink, RouterLinkActive } from '@angular/router';
 import { AuthService } from '../../core/auth/auth.service';
@@ -6,7 +7,8 @@ import { LayoutService } from '../../core/services/layout.service';
 interface NavItem {
   path: string;
   label: string;
-  icon: 'dashboard' | 'repairs' | 'agenda' | 'clients' | 'reports' | 'roles';
+  screen?: string;
+  icon: 'dashboard' | 'repairs' | 'orders' | 'agenda' | 'clients' | 'reports' | 'roles' | 'products' | 'documents' | 'settings';
 }
 
 @Component({
@@ -25,16 +27,17 @@ export class Sidebar {
   private readonly baseNav: NavItem[] = [
     { path: '/dashboard', label: 'Dashboard', icon: 'dashboard' },
     { path: '/arreglos', label: 'Arreglos', icon: 'repairs' },
+    { path: '/pedidos', label: 'Pedidos', icon: 'orders' },
     { path: '/agenda', label: 'Agenda', icon: 'agenda' },
     { path: '/clientes', label: 'Clientes', icon: 'clients' },
     { path: '/informes', label: 'Informes', icon: 'reports' },
+    { path: '/productos', label: 'Productos', icon: 'products' },
   ];
 
   protected readonly navItems = computed<NavItem[]>(() => {
-    const pages = this.baseNav.filter(item => this.auth.canView(item.path.slice(1)));
-    return this.auth.user()?.nombre_rol === 'Administrador' ? [...pages,
-      { path: '/usuarios', label: 'Usuarios', icon: 'clients' },
-      { path: '/roles', label: 'Roles y permisos', icon: 'roles' }] : pages;
+    const pages = this.baseNav.filter(item => this.auth.canView(item.screen ?? item.path.slice(1)));
+    return puedeRegistrarPagosMasivos(this.auth.user()?.nombre_rol) || this.auth.canView('series-documentos')
+      ? [...pages, { path: '/configuracion', label: 'Configuración', icon: 'settings' }] : pages;
   });
 
   protected onFocusOut(event: FocusEvent): void {
