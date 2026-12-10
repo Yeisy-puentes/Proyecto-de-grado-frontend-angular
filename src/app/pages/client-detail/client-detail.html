@@ -113,26 +113,22 @@
       <div class="active-work__columns">
         <div class="active-work__group" aria-label="Arreglos activos">
           <h4>Arreglos @if (!errorActivos() && !cargandoActivos()) { <span>{{ totalArreglosActivos() + arreglosLocalesActivos().length }}</span> }</h4>
-          @for (local of arreglosLocalesActivos(); track local.key) {
-            <app-local-repair-card data-testid="arreglo-local-activo" [repair]="local" />
-          }
           @if (cargandoActivos()) {
             <p class="active-work__empty" role="status">Cargando arreglos activos…</p>
           } @else if (errorActivos()) {
             <p class="active-work__empty" role="alert">No se pudieron cargar los arreglos activos.</p>
             <button type="button" class="btn btn--sm btn--outline" (click)="cargarArreglosActivos()">Reintentar</button>
-          } @else {
+          }
           @for (r of activosConEstado(); track r.id) {
-            <button type="button" class="active-work__row" (click)="abrirArregloDesdeResumen(r)">
-              <span class="active-work__detail"><strong>{{ r.code }}</strong> <span>{{ r.description || 'Arreglo' }}</span>
+            <button type="button" class="active-work__row" [attr.data-testid]="r.local ? 'arreglo-local-activo' : null" (click)="abrirArregloDesdeResumen(r)">
+              <span class="active-work__detail">@if(!r.local || r.numero){<strong>{{ r.code }}</strong>} <span>{{ r.description || 'Arreglo' }}</span>
                 <small>{{ r.deliveryDate ? (fromDateKey(r.deliveryDate) | date: 'd MMM y') : 'Sin fecha prevista' }}@if (r.deliveryTime) { · {{ r.deliveryTime | time12 }}}</small>
               </span>
-              <span class="u-flex u-items-center u-gap-2"><app-status-badge [status]="r.status" /> @if(r.estadoLocal){<app-sync-indicator [issue]="r.estadoLocal.issue" />}</span>
+              <span class="u-flex u-items-center u-gap-2"><app-status-badge [status]="r.status" /> @if(r.local||r.estadoLocal){<app-sync-indicator [issue]="r.estadoLocal?.issue || r.local?.issue" />}</span>
             </button>
-          } @empty { @if (!arreglosLocalesActivos().length) { <p class="active-work__empty">No hay arreglos activos.</p> } }
+          } @empty { @if (!cargandoActivos() && !errorActivos()) { <p class="active-work__empty">No hay arreglos activos.</p> } }
           @if (totalArreglosActivos() > 5) {
             <app-pagination [total]="totalArreglosActivos()" [pageSize]="5" [page]="paginaArreglosActivos()" (pageChange)="cargarArreglosActivos($event)" />
-          }
           }
         </div>
         @if (access.canView('pedidos')) {
@@ -141,7 +137,7 @@
             @if (paginaPedidosActivos()===1) {
               @for (p of pedidosLocales(); track p.id) {
                 <a data-testid="pedido-local-activo" class="active-work__row" [routerLink]="['/clientes', p.cliente_id, 'pedidos']" [queryParams]="{pedido:p.id}">
-                  <span class="active-work__detail"><strong>Pedido</strong> <span>{{p.producto}}</span>
+                  <span class="active-work__detail"><strong>{{p.numero ? "#"+p.numero : "Pedido"}}</strong> <span>{{p.producto}}</span>
                     <small>{{p.modalidad==='a_medida'?'A medida · ':''}}{{p.prevista ? (fromDateKey(p.prevista) | date:'d MMM y') : 'Sin fecha prevista'}}@if(p.hora){ · {{p.hora | time12}} }</small>
                   </span>
                   <span class="u-flex u-items-center u-gap-2"><app-status-badge status="pendiente" /><app-sync-indicator [issue]="p.issue" /></span>
@@ -190,7 +186,7 @@
           <div class="u-flex u-items-center u-gap-2 u-font-medium filters-title">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"/></svg>
             <span>Filtros</span>
-            @if (exacto() !== null || conSaldo()) {
+            @if (exacto() !== null || exactoLocal() || conSaldo()) {
               <button type="button" class="btn btn--sm btn--outline" (click)="limpiarFiltroEspecial()">Quitar filtro: {{ conSaldo() ? "con saldo" : "arreglo seleccionado" }}</button>
             }
           </div>
@@ -227,24 +223,21 @@
 
       <!-- Lista de arreglos (alto fijo de una página en tableta y computador) -->
       <div #historyList class="history-list" [style.min-height.px]="historyMinHeight() || null">
-        @for (local of historyPending(); track local.key) {
-          <app-local-repair-card [repair]="local" />
-        }
         @if (historyLoading()) {
           <p class="empty-state" role="status">Cargando historial…</p>
         } @else if (historyError()) {
           <div class="empty-state" role="alert">No se pudo cargar el historial.
             <button type="button" class="btn btn--sm btn--outline" (click)="recargarHistorial()">Reintentar</button>
           </div>
-        } @else {
+        }
         @for (repair of historialConEstado(); track repair.id) {
-          <div class="repair-item" [id]="'repair-' + repair.id">
+          <div class="repair-item" [attr.data-testid]="repair.local ? 'arreglo-local-historial' : null" [id]="'repair-' + repair.id">
             <div class="u-p-6 repair-row" (click)="toggleExpanded(repair)">
               <div class="u-flex u-flex-col sm:u-flex-row u-justify-between u-gap-4 repair-row__main">
                 <div class="u-flex-1">
                   <div class="u-flex u-flex-wrap u-items-center u-gap-2 u-mb-2">
                     <span class="u-font-bold u-text-navy u-text-lg">{{ repair.code }}</span>
-                    @if (repair.estadoVisible) { <span class="badge">{{repair.estadoVisible}}</span> } @else { <app-status-badge [status]="repair.status" /> } @if(repair.estadoLocal){<app-sync-indicator [issue]="repair.estadoLocal.issue" />}
+                    @if (repair.estadoVisible) { <span class="badge">{{repair.estadoVisible}}</span> } @else { <app-status-badge [status]="repair.status" /> } @if(repair.local||repair.estadoLocal){<app-sync-indicator [issue]="repair.estadoLocal?.issue || repair.local?.issue" />}
                   </div>
                   <p class="u-font-medium repair-row__desc">{{ repair.description }}</p>
                   <div class="u-flex u-flex-wrap u-gap-4 u-text-sm u-mt-1 repair-row__meta">
@@ -283,14 +276,14 @@
             <!-- Panel expandido: registrar pago + entregar -->
             @if (expandedId() === repair.id) {
               <div class="u-p-6 expanded-panel" [id]="'repair-panel-' + repair.id">
-                @if (canWorkOnRepair(repair) && repair.status === 'pendiente') {
+                @if (canWorkOnRepair(repair) && (repair.status === 'pendiente' || repair.status === 'en_proceso')) {
                   <div class="repair-stage" role="group" aria-label="Cambiar estado del arreglo">
                     <p class="repair-stage__label">Cambiar estado</p>
                     <div class="repair-stage__buttons">
-                      <button type="button" class="btn repair-stage__btn repair-stage__btn--workshop" [disabled]="busy()" (click)="advancePendingRepair(repair, 'en_proceso')">
+                      @if(repair.status === 'pendiente'){<button type="button" class="btn repair-stage__btn repair-stage__btn--workshop" [disabled]="busy()" (click)="advancePendingRepair(repair, 'en_proceso')">
                         <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8"/><path d="M12 8v4l3 2"/></svg>
                         Pasar a En Taller
-                      </button>
+                      </button>}
                       <button type="button" class="btn repair-stage__btn repair-stage__btn--ready" [disabled]="busy()" (click)="advancePendingRepair(repair, 'listo')">
                         <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8"/><path d="m8.5 12 2.5 2.5 4.5-5"/></svg>
                         Marcar como Listo
@@ -313,8 +306,8 @@
                   </app-repair-payment-panel>
                 }
 
-                <app-editar-precio tipo="arreglo" [referencia]="repair.id" [actual]="repair.cost"
-  [activo]="!repair.estadoVisible && !repair.fechaRealEntrega && (repair.status === 'pendiente' || repair.status === 'en_proceso' || repair.status === 'listo')" (aplicado)="refrescarPrecio(repair.id)" />
+                @if(!repair.local){<app-editar-precio tipo="arreglo" [referencia]="repair.id" [actual]="repair.cost"
+  [activo]="!repair.estadoVisible && !repair.fechaRealEntrega && (repair.status === 'pendiente' || repair.status === 'en_proceso' || repair.status === 'listo')" (aplicado)="refrescarPrecio(repair.id)" />}
                 <div class="payments-history u-mt-4">
                   <h5 class="u-text-sm u-font-semibold u-mb-2 payment-box__label">Pagos registrados</h5>
                   @for (payment of payments(); track payment.id) {
@@ -327,11 +320,13 @@
                       </button> }
                     </div>
                   } @empty {
-                    <p class="u-text-sm u-text-faint">Aún no hay pagos para este arreglo.</p>
+                    @if(repair.local && repair.paid>0){
+                      <div class="payments-history__row"><span>Abono inicial</span><span class="u-font-semibold payments-history__amount">{{repair.paid | cop}}</span></div>
+                    } @else { <p class="u-text-sm u-text-faint">Aún no hay pagos para este arreglo.</p> }
                   }
                 </div>
 
-                @if (canWorkOnRepair(repair)) {
+                @if (!repair.local && canWorkOnRepair(repair)) {
                   <div class="repair-actions">
                     @if (!canRegisterPayment(repair)) {
                       <app-baja-trabajo tipo="arreglo" [referencia]="repair.id" (aplicado)="aplicarBaja(repair.id)" />
@@ -348,8 +343,7 @@
             }
           </div>
         } @empty {
-          @if (!historyPending().length) { <p class="empty-state">No hay arreglos que coincidan con los filtros.</p> }
-        }
+          @if (!historyLoading() && !historyError()) { <p class="empty-state">No hay arreglos que coincidan con los filtros.</p> }
         }
       </div>
 
@@ -387,7 +381,7 @@
 
 <!-- ============ MODAL: Nuevo Arreglo (cliente ya elegido) ============ -->
 @if (newRepairOpen() && client(); as client) {
-  <app-new-repair-modal [client]="client" (created)="onRepairCreated($event)" (queued)="onRepairQueued()" (close)="newRepairOpen.set(false)" />
+  <app-new-repair-modal [client]="client" (created)="onRepairCreated($event)" (queued)="onRepairQueued($event)" (close)="newRepairOpen.set(false)" />
 }
 
 <!-- ============ MODAL: Editar Cliente ============ -->

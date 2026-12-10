@@ -32,7 +32,9 @@ export function preferenciaTamanoPagina(vista: string) {
       void auth.guardarTamanoPagina(vista,n).then(ok => {
         if (actual !== intento) return;
         pendiente.set(null);
-        if (!ok && auth.user?.()?.sub === usuario) toast.error('No se pudo guardar el tamaño de página.');
+        if (auth.user?.()?.sub !== usuario) return;
+        if (ok === 'sin-conexion') toast.warning('Esta opción no está disponible sin conexión.');
+        else if (!ok) toast.error('No se pudo guardar el tamaño de página.');
       });
     },
   };

@@ -89,25 +89,29 @@ export class AuthService {
     }
   }
 
-  private readonly guardadosPaginacion = new Map<string, Promise<boolean>>();
+  private readonly guardadosPaginacion = new Map<string, Promise<boolean | 'sin-conexion'>>();
 
-  guardarTamanoPagina(vista: string, porPagina: number): Promise<boolean> {
+  guardarTamanoPagina(vista: string, porPagina: number): Promise<boolean | 'sin-conexion'> {
     const token = this.token();
     const usuario = this.user()?.sub;
     if (!token || usuario == null) return Promise.resolve(false);
     const clave = usuario + ':' + vista;
     const anterior = this.guardadosPaginacion.get(clave) ?? Promise.resolve(true);
-    const siguiente = anterior.then(async () => {
+    const siguiente = anterior.then(async (): Promise<boolean | 'sin-conexion'> => {
       if (token !== this.token() || usuario !== this.user()?.sub) return false;
+      if (this.isBrowser && navigator.onLine === false) return 'sin-conexion';
       try {
-        await firstValueFrom(this.http.put(environment.apiUrl + '/preferencias/paginacion/' + encodeURIComponent(vista), {porPagina}));
+        await firstValueFrom(this.http.put(environment.apiUrl + '/preferencias/paginacion/' + encodeURIComponent(vista), {porPagina}, {timeout:7000}));
         const actual = this.user();
         if (token !== this.token() || actual?.sub !== usuario) return false;
         const actualizado = {...actual, preferenciasPaginacion: {...actual.preferenciasPaginacion, [vista]: porPagina}};
         this.userState.set(actualizado);
         this.write(USER_KEY, JSON.stringify(actualizado));
         return true;
-      } catch { return false; }
+      } catch (error) {
+        return error instanceof HttpErrorResponse && [0, 502, 503, 504].includes(error.status)
+          ? 'sin-conexion' : false;
+      }
     });
     this.guardadosPaginacion.set(clave, siguiente);
     void siguiente.then(() => {if(this.guardadosPaginacion.get(clave)===siguiente)this.guardadosPaginacion.delete(clave);});

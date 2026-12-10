@@ -2,7 +2,7 @@ import { HttpErrorResponse, HttpInterceptorFn, HttpResponse } from '@angular/com
 import { inject } from '@angular/core';
 import { defer, filter, firstValueFrom, from } from 'rxjs';
 import { environment } from '../../../environments/environment';
-import { cacheSnapshot, completeClient, completeOperation, getSnapshot, getSnapshots, markClientUpload, markIssue, QueuedClientConflict, queueOperation } from './offline-db';
+import { cacheSnapshot, completeClient, completeRepair, completeOperation, getSnapshot, getSnapshots, markClientUpload, markIssue, QueuedClientConflict, queueOperation, SinNumerosReservados, tipoNumeracion } from './offline-db';
 import { cacheAge, canReadOffline, offlineEnabled, offlineWrite, pendingMessage } from './offline-policy';
 import { readOperationalCopy } from './operational-copy';
 import { loadOperational, permissionFingerprint } from './operational-store';
@@ -61,7 +61,16 @@ export const offlineInterceptor:HttpInterceptorFn=(req,next)=>{
     }
     const key=owner+':'+body['operacion'];
     if(!sameSession())throw new HttpErrorResponse({status:401,error:{error:'La sesión cambió. Vuelve a iniciar sesión.'}});
-    const stored=await queueOperation({owner,key,path,body,created,title,method:req.method,label:req.context.get(localRepairLabel)||undefined,repairStatus:req.context.get(localRepairStatus)}).catch(e=>{
+    const tipo=tipoNumeracion(path);
+    const encolar=()=>queueOperation({owner,key,path,body,created,title,method:req.method,label:req.context.get(localRepairLabel)||undefined,repairStatus:req.context.get(localRepairStatus)},!!tipo);
+    const stored=await encolar().catch(async e=>{
+      if(e instanceof SinNumerosReservados&&tipo&&navigator.onLine&&sameSession()){
+        await queue.reponerNumeros(tipo,tipo==='arreglo'?1:Array.isArray(body['lineas'])?Math.min(30,body['lineas'].length):1).catch(()=>{});
+        if(sameSession())return encolar();
+      }
+      throw e;
+    }).catch(e=>{
+      if(e instanceof SinNumerosReservados)throw new HttpErrorResponse({status:409,error:{error:e.message}});
       if(e instanceof QueuedClientConflict)throw new HttpErrorResponse({status:409,error:{error:e.message}});
       throw new HttpErrorResponse({status:507,error:{error:'No se pudo guardar en este equipo. El movimiento no se envió.'}});
     });
@@ -82,6 +91,10 @@ export const offlineInterceptor:HttpInterceptorFn=(req,next)=>{
         const id=Number((r.body as { id_cliente?:number } | null)?.id_cliente);
         if(!Number.isSafeInteger(id)||id<1)throw queued();
         await completeClient(stored,id).catch(()=>{});
+      }else if(path==='/arreglos'){
+        const id=Number((r.body as {id_arreglo?:number}|null)?.id_arreglo);
+        if(!Number.isSafeInteger(id)||id<1)throw queued();
+        await completeRepair(stored,id).catch(()=>{});
       }else await completeOperation(key).catch(()=>{});
       // If local deletion fails after acknowledgement, retry uses the same operation ID.
       queue.scheduleRefresh();

@@ -8,7 +8,7 @@ const money = (value: unknown): bigint | null => {
 export const localDecimal = (c:bigint)=>c/100n+'.'+String(c%100n).padStart(2,'0');
 const text=(value:unknown)=>typeof value==='string'?value:'';
 export interface LocalOrder {
-  id:string; numero:''; cliente_id:string; cliente:string; producto:string; referencia:string; talla:string;
+  id:string; numero:string; cliente_id:string; cliente:string; producto:string; referencia:string; talla:string;
   modalidad:'talla'|'a_medida'; medida:string|null; fecha_medida:string|null; saldo:string; cantidad:number;
   valor:string; descuento:string; bono:null; observaciones:string|null; referido_por:null; estado:'Pendiente';
   prevista:string; hora:string|null; entrega:null; pagos:{id:string;monto:string;clase:string;fecha:string|null;metodo:string|null}[]; ingreso:string; precio_unitario:string;
@@ -39,7 +39,7 @@ export function projectLocalSales(rows:readonly Pending[],clientNames:ReadonlyMa
    const medida=text(line.medida)||null;
    const toma=medida?.startsWith('local-')?rows.find(r=>r.path==='/medidas-clientes/'+clienteId&&'local-'+text(r.body['operacion'])===medida):undefined;
    return [{
-    id:'local-'+op+'-'+(i+1),numero:'',cliente_id:clienteId,cliente:text(row.body['clienteNombre'])||names.get(clienteId)||'Cliente',
+    id:'local-'+op+'-'+(i+1),numero:text(line.reserva_numero?.numero),cliente_id:clienteId,cliente:text(row.body['clienteNombre'])||names.get(clienteId)||'Cliente',
     producto:text(line.productoNombre)||'Producto',referencia:text(line.productoReferencia),cantidad,modalidad,
     talla:modalidad==='a_medida'?'Sobre medidas':text(line.talla),medida,fecha_medida:text(toma?.body['fecha'])||null,
     toma:toma?{dimensiones:(toma.body['dimensiones']??{}) as Record<string,string|number|null>,observaciones:text(toma.body['observaciones'])||null}:null,

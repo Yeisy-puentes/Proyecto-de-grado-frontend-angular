@@ -33,7 +33,7 @@ import { PaymentMethodSelector } from '../../shared/components/payment-method-se
 import { StatusBadge } from '../../shared/components/status-badge/status-badge';
 import { OfflineService } from '../../core/offline/offline.service';
 import { SyncIndicator } from '../../shared/components/sync-indicator';
-import { LocalRepairCard } from '../../shared/components/local-repair-card';
+import { referenceForRepair } from '../../core/offline/local-repairs';
 import { CopCurrencyPipe } from '../../shared/pipes/cop-currency.pipe';
 import { Time12Pipe } from '../../shared/pipes/time12.pipe';
 
@@ -46,7 +46,7 @@ type PedidosActivosResponse = { pedidos: PedidoActivo[]; total: number; pagina: 
 
 @Component({
   selector: 'app-client-detail',
-  imports: [SyncIndicator, LocalRepairCard, EditarPrecio, DateHolidaysDirective, HistorialCompras, RepairPaymentPanel, BajaTrabajo, RouterLink, DatePipe, CopCurrencyPipe, Time12Pipe, StatusBadge, PaymentMethodSelector, PaymentEditModal, ClientFormModal, NewRepairModal, Pagination],
+  imports: [SyncIndicator, EditarPrecio, DateHolidaysDirective, HistorialCompras, RepairPaymentPanel, BajaTrabajo, RouterLink, DatePipe, CopCurrencyPipe, Time12Pipe, StatusBadge, PaymentMethodSelector, PaymentEditModal, ClientFormModal, NewRepairModal, Pagination],
   templateUrl: './client-detail.html',
   styleUrl: './client-detail.css',
 })
@@ -71,18 +71,21 @@ export class ClientDetail implements OnInit {
   /** ?arreglo=ID (viene de "Entregar" en Arreglos): ese arreglo se abre al cargar. */
   readonly arreglo = input<string>();
   private readonly offline=inject(OfflineService);
-  protected readonly arreglosLocalesActivos=computed(()=>this.pendingRepairs().filter(r=>r.status!=='entregado'&&r.status!=='dado_de_baja'));
+  protected readonly arreglosLocalesActivos=computed(()=>this.pendingRepairs().filter(r=>r.status!=='entregado'&&r.status!=='dado_de_baja').map(r=>this.offline.localRepairView(r)));
+  protected readonly exactoLocal=signal<string|null>(null);
   private readonly localOperation=computed(()=>/^local-([0-9a-f]{32})$/.exec(this.id())?.[1]??null);
   protected readonly pendingRepairs=computed(()=>{
     const cliente=this.client(),op=this.localOperation();
     return this.offline.pendingRepairs().filter(r=>op?r.clientOperation===op:r.clientId===cliente?.id);
   });
   protected readonly historyPending=computed(()=>{
+    const seleccionado=this.exactoLocal();
+    if(seleccionado)return this.pendingRepairs().filter(r=>r.key.split(':').at(-1)===seleccionado.slice(6));
     if(this.historyPage()!==1||this.exacto()!==null)return [];
     const status=this.statusFilter();
-    if(this.searchId().trim())return []; // El filtro de historial busca el número oficial.
+    const buscado=this.searchId().trim().replace(/^#?R?/i,'').replace(/^0+(?=\d)/,'');
     const desde=this.dateFrom(),hasta=this.dateTo();
-    return this.pendingRepairs().filter(r=>(status==='all'||r.status===status)&&(!desde||r.receivedDate>=desde)&&(!hasta||r.receivedDate<=hasta)
+    return this.pendingRepairs().filter(r=>(!buscado||r.number?.includes(buscado))&&(status==='all'||r.status===status)&&(!desde||r.receivedDate>=desde)&&(!hasta||r.receivedDate<=hasta)
       &&(!this.conSaldo()||r.amount>r.deposit));
   });
   readonly venta = input<string>();
@@ -170,9 +173,22 @@ export class ClientDetail implements OnInit {
   }
 
   protected abrirArregloDesdeResumen(repair: Repair): void {
-    this.abrirArregloExacto(repair.id);
+    if(repair.local) this.abrirArregloLocal(referenceForRepair(repair));
+    else this.abrirArregloExacto(repair.id);
+  }
+  private abrirArregloLocal(referencia:string):void {
+    this.statusFilter.set('all');this.searchId.set('');this.dateFrom.set('');this.dateTo.set('');this.conSaldo.set(false);
+    this.ultimoLocalAbierto=null;
+    this.exacto.set(null);this.exactoLocal.set(referencia);this.historyPage.set(1);this.historialArreglosAbierto.set(true);
+    const local=this.pendingRepairs().find(r=>r.key.split(':').at(-1)===referencia.slice(6));
+    if(local){this.ultimoLocalAbierto=referencia;this.enfocarArregloLocal(this.offline.localRepairView(local));}
+  }
+  private enfocarArregloLocal(repair:Repair):void {
+    void this.expand(repair);
+    afterNextRender(()=>document.getElementById('repair-'+repair.id)?.scrollIntoView?.({block:'start'}),{injector:this.injector});
   }
   private abrirArregloExacto(id: number): void {
+    this.exactoLocal.set(null);
     this.statusFilter.set('all');
     this.searchId.set('');
     this.dateFrom.set('');
@@ -198,8 +214,12 @@ export class ClientDetail implements OnInit {
       if (this.pedidoSaldo() || this.route.snapshot.fragment === 'compras-cliente') this.historialVentasAbierto.set(true);
       if (this.route.snapshot.fragment === 'history') this.historialArreglosAbierto.set(true);
       if (this.venta()==='1' && this.access.canManage('pedidos')) this.abrirVenta();
-      const requested = Number(this.arreglo());
-      if (Number.isSafeInteger(requested) && requested !== 0) this.abrirArregloExacto(requested);
+      const ref=this.arreglo()??'';
+      if(/^local-[0-9a-f]{32}$/.test(ref))this.abrirArregloLocal(ref);
+      else {
+        const requested=Number(ref);
+        if(Number.isSafeInteger(requested)&&requested>0)this.abrirArregloExacto(requested);
+      }
     } catch (err) {
       this.toast.error(apiErrorMessage(err, 'No se pudo cargar el cliente'));
     } finally {
@@ -225,8 +245,9 @@ export class ClientDetail implements OnInit {
   }
 
   // ---------- Editar cliente ----------
-  protected onRepairQueued(): void {
-    this.exacto.set(null);this.conSaldo.set(false);this.statusFilter.set('all');this.searchId.set('');
+  protected onRepairQueued(operacion?:string): void {
+    if(operacion&&/^[0-9a-f]{32}$/.test(operacion)){this.abrirArregloLocal('local-'+operacion);return;}
+    this.exacto.set(null);this.exactoLocal.set(null);this.conSaldo.set(false);this.statusFilter.set('all');this.searchId.set('');
     this.dateFrom.set('');this.dateTo.set('');this.historyPage.set(1);this.historialArreglosAbierto.set(true);
   }
 
@@ -257,6 +278,7 @@ export class ClientDetail implements OnInit {
     this.dateFrom.set('');
     this.dateTo.set('');
     this.exacto.set(null);
+    this.exactoLocal.set(null);
     this.conSaldo.set(true);
     this.historyPage.set(1);
     afterNextRender(()=>document.getElementById('history')?.scrollIntoView?.({block:'start'}), {injector:this.injector});
@@ -305,16 +327,19 @@ export class ClientDetail implements OnInit {
   protected readonly historyPageSize = this.preferenciaHistorial.tamano;
   protected readonly historyPage = urlPage('pagina', () => [this.searchId(), this.statusFilter(), this.dateFrom(), this.dateTo(), this.exacto(), this.conSaldo(), this.historyPageSize()]);
   protected readonly pagedRepairs = signal<Repair[]>([]);
-  protected readonly historialConEstado=computed(()=>this.pagedRepairs().map(r=>this.offline.projectRepairState(r)));
-  protected readonly activosConEstado=computed(()=>this.arreglosActivosVisibles().map(r=>this.offline.projectRepairState(r)));
+  protected readonly historialConEstado=computed(()=>[...this.historyPending().map(r=>this.offline.localRepairView(r)),
+    ...(this.exactoLocal()?[]:this.pagedRepairs().map(r=>this.offline.projectRepairState(r)))]);
+  protected readonly activosConEstado=computed(()=>[...this.arreglosLocalesActivos(),
+    ...(!this.cargandoActivos()&&!this.errorActivos()?this.arreglosActivosVisibles().map(r=>this.offline.projectRepairState(r)):[])]);
   protected readonly historyTotal = signal(0);
   protected readonly historyActual = signal(1);
   protected readonly historyLoading = signal(false);
   protected readonly historyError = signal(false);
   private readonly reintento = signal(0);
   private solicitudHistorial = 0;
+  private ultimoLocalAbierto: string|null=null;
   protected recargarHistorial(): void { this.reintento.update(n => n + 1); }
-  protected limpiarFiltroEspecial(): void { this.exacto.set(null); this.conSaldo.set(false); }
+  protected limpiarFiltroEspecial(): void { this.exacto.set(null); this.exactoLocal.set(null); this.conSaldo.set(false); }
   private readonly historyList = viewChild<ElementRef<HTMLElement>>('historyList');
   protected readonly historyMinHeight = pageMinHeight({
     list: this.historyList,
@@ -324,6 +349,20 @@ export class ClientDetail implements OnInit {
   });
 
   constructor() {
+    effect(()=>{
+      const referencia=this.exactoLocal();
+      if(!referencia)return;
+      this.offline.repairSync();
+      if(!this.client())return;
+      const local=this.pendingRepairs().find(r=>r.key.split(':').at(-1)===referencia.slice(6));
+      if(local)untracked(()=>{
+        const repair=this.offline.localRepairView(local);
+        if(this.ultimoLocalAbierto!==referencia){this.ultimoLocalAbierto=referencia;this.enfocarArregloLocal(repair);}
+      });
+      else void this.offline.repairIdForOperation(referencia.slice(6)).then(id=>{
+        if(id&&this.exactoLocal()===referencia)this.abrirArregloExacto(id);
+      }).catch(()=>{});
+    });
     effect(()=>{
       this.offline.saleSync();
       if(this.client())untracked(()=>void this.cargarPedidosActivos(this.paginaPedidosActivos()));
@@ -362,7 +401,7 @@ export class ClientDetail implements OnInit {
       this.offline.repairSync();
       this.reintento();
       if (!cliente || !abierta) return;
-      if(cliente.operacionLocal){this.pagedRepairs.set([]);this.historyTotal.set(0);this.historyLoading.set(false);this.historyError.set(false);return;}
+      if(cliente.operacionLocal||this.exactoLocal()){this.pagedRepairs.set([]);this.historyTotal.set(0);this.historyLoading.set(false);this.historyError.set(false);return;}
       const desde = this.dateFrom(), hasta = this.dateTo(), exacto = this.exacto();
       const params = {
         id_cliente: cliente.id, vista: 'historial', pagina: this.historyPage(), porPagina: this.historyPageSize(),
@@ -413,6 +452,7 @@ export class ClientDetail implements OnInit {
     this.expandedId.set(repair.id);
     this.paymentMethod.set(DEFAULT_PAYMENT_METHOD);
     this.payments.set([]);
+    if(repair.local)return; // El abono de alta aún forma parte del arreglo local, no de /pagos.
     try {
       const payments = await this.paymentService.getByRepair(repair.id);
       if (this.expandedId() === repair.id) this.payments.set(payments);
@@ -447,13 +487,14 @@ export class ClientDetail implements OnInit {
   }
 
   protected canRegisterPayment(repair: Repair): boolean {
-    return this.access.canManage('arreglos') && !repair.estadoVisible &&
+    return !repair.local && this.access.canManage('arreglos') && !repair.estadoVisible &&
       ['en_proceso', 'listo', 'entregado'].includes(repair.status) &&
       repair.saldoConocido && repair.balance > 0;
   }
 
   protected async advancePendingRepair(repair: Repair, status: 'en_proceso' | 'listo'): Promise<void> {
-    if (this.busy() || !this.canWorkOnRepair(repair) || repair.status !== 'pendiente') return;
+    if (this.busy() || !this.canWorkOnRepair(repair) ||
+        !(repair.status==='pendiente'||repair.status==='en_proceso'&&status==='listo')) return;
     this.busy.set(true);
     try {
       const { email } = await this.repairService.advanceStatus(repair, status);

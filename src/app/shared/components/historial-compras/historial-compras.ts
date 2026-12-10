@@ -72,7 +72,7 @@ export class HistorialCompras{
   if(!base&&!debidos.length)return null;
   const previo=centavos(base?.pendiente??'0')??0n;
   return {pendiente:localDecimal(previo+cents),cantidad:(base?.cantidad??0)+debidos.length,porConciliar:base?.porConciliar??0,
-   detalle:[...debidos.map(p=>({id:p.id,numero:'',producto:p.producto,estado:p.estado,fecha:p.ingreso,documentoTipo:p.documento_tipo,documentoNumero:null,saldo:p.saldo})),...(base?.detalle??[])]};
+   detalle:[...debidos.map(p=>({id:p.id,numero:p.numero,producto:p.producto,estado:p.estado,fecha:p.ingreso,documentoTipo:p.documento_tipo,documentoNumero:null,saldo:p.saldo})),...(base?.detalle??[])]};
  });
  readonly cargandoSaldoVentas=computed(()=>this.cargando());
  protected readonly catalogo=signal<Producto[]>([]);

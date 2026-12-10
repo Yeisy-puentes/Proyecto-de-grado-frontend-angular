@@ -55,7 +55,7 @@
                   @let abierto = pedidoAbierto()===p.id;
                   <tr [attr.data-testid]="p.local ? 'pedido-local-gestion' : null" [class.pedido-seleccionado]="abierto" class="pedido-fila-detalle" (click)="abrirDetalle(p)">
 
-                    <td><strong class="u-text-navy">{{p.local ? 'Pedido' : '#'+p.numero}}</strong> @if(p.local){<app-sync-indicator [issue]="p.issue" />}<div class="u-text-sm u-text-muted">{{p.cliente}}</div></td>
+                    <td><strong class="u-text-navy">{{p.numero ? '#'+p.numero : 'Pedido'}}</strong> @if(p.local){<app-sync-indicator [issue]="p.issue" />}<div class="u-text-sm u-text-muted">{{p.cliente}}</div></td>
                     <td><strong>{{p.producto || 'Producto sin nombre'}}</strong><div class="u-text-sm u-text-muted">{{aMedida(p) ? 'Sobre medidas' : (p.talla || 'Sin talla')}} @if(p.cantidad!=null){ · {{p.cantidad}} un. }</div></td>
                     <td>{{(p.prevista | date:'mediumDate':'+0000') || 'Sin fecha'}} @if(p.hora){<div class="u-text-sm u-text-muted">{{p.hora | time12}}</div>}</td>
                     <td (click)="$event.stopPropagation()">
@@ -101,7 +101,7 @@
     @for (p of pedidos(); track p.id) {
       <article class="card card--bordered ficha">
         <div class="encabezado orden">
-          <div><h4 class="u-font-bold">Pedido@if(!p.local){ #{{p.numero}} } · {{p.producto || 'Producto sin nombre'}}</h4><p class="u-text-sm">@if(p.referencia){ {{p.referencia}} · }{{aMedida(p) ? 'Sobre medidas' : (p.talla || 'Talla sin registrar')}} · Cantidad {{p.cantidad ?? 'sin registrar'}}</p></div>
+          <div><h4 class="u-font-bold">Pedido@if(p.numero){ #{{p.numero}} } · {{p.producto || 'Producto sin nombre'}}</h4><p class="u-text-sm">@if(p.referencia){ {{p.referencia}} · }{{aMedida(p) ? 'Sobre medidas' : (p.talla || 'Talla sin registrar')}} · Cantidad {{p.cantidad ?? 'sin registrar'}}</p></div>
           <ng-container [ngTemplateOutlet]="estadoPedido" [ngTemplateOutletContext]="{$implicit:p}" />
         </div>
         <div class="card-pad u-stack-4"><ng-container [ngTemplateOutlet]="detallePedido" [ngTemplateOutletContext]="{$implicit:p}" /></div>
@@ -118,7 +118,7 @@
     (keydown.escape)="cerrarDetalle()">
     <header class="pedido-lateral-cabecera">
       <div>
-        <h3 class="u-text-navy u-font-bold">{{p.local ? 'Pedido' : '#'+p.numero}} @if(p.local){<app-sync-indicator [issue]="p.issue" />}</h3>
+        <h3 class="u-text-navy u-font-bold">{{p.numero ? '#'+p.numero : 'Pedido'}} @if(p.local){<app-sync-indicator [issue]="p.issue" />}</h3>
         <ng-container [ngTemplateOutlet]="estadoPedido" [ngTemplateOutletContext]="{$implicit:p}" />
       </div>
       <button id="cerrar-detalle-pedido" type="button" class="modal__close" aria-label="Cerrar detalle" (click)="cerrarDetalle()">

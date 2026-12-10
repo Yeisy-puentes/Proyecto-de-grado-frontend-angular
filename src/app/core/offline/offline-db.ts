@@ -33,31 +33,92 @@ export const allPending = (owner:string) => run<Pending[]>('pending','readonly',
 export class QueuedClientConflict extends Error {}
 const clientIdentity=(body:Pending['body'])=>[String(body['cedula']??'').trim(),String(body['correo']??'').trim().toLowerCase()];
 const clientFields=(body:Pending['body'])=>JSON.stringify(['nombre_completo','cedula','correo','telefono','direccion'].map(k=>body[k]??null));
-export const queueOperation = (row:Pending) => run<Pending|{clientConflict:true}>('pending','readwrite',(s,set,tx)=>{
-  const prior=s.get(row.key);
-  prior.onsuccess=()=>{
-    if (prior.result) {
-      if (prior.result.path!==row.path || JSON.stringify(prior.result.body)!==JSON.stringify(row.body)) {tx.abort();return;}
-      set(prior.result); return;
-    }
-    if(row.path==='/clientes'){
-      const list=s.index('owner').getAll(row.owner);
-      list.onsuccess=()=>{
-        const rows=list.result as Pending[], [cedula,correo]=clientIdentity(row.body);
-        const duplicate=rows.find(p=>p.path==='/clientes'&&((cedula&&clientIdentity(p.body)[0]===cedula)||(correo&&clientIdentity(p.body)[1]===correo)));
-        if(duplicate){set(clientFields(duplicate.body)===clientFields(row.body)?duplicate:{clientConflict:true});return;}
-        if(rows.length>=250){tx.abort();return;}
-        s.add(row);set(row);
-      };
-      return;
-    }
-    const count=s.index('owner').count(row.owner);
-    count.onsuccess=()=>{if(count.result>=250){tx.abort();return;}s.add(row);set(row);};
-  };
-}).then(result=>{
-  if('clientConflict' in result)throw new QueuedClientConflict('Ya hay un cliente pendiente con esa cédula o correo. Revisa el registro antes de repetir.');
-  return result;
+export type TipoNumero = 'arreglo'|'pedido';
+export type NumeroReservado={numero:string;dispositivo:string;token:string};
+type SolicitudNumeros={tipo:TipoNumero;dispositivo:string;operacion:string;cantidad:number};
+type ReservaLocal={key:string;owner:string;dispositivo:string;disponibles:NumeroReservado[];solicitud?:SolicitudNumeros};
+const keyReserva=(owner:string,tipo:TipoNumero)=>owner+':numeros:'+tipo;
+const nuevoId=()=>crypto.randomUUID().replaceAll('-','');
+export const numerosDisponibles=(owner:string,tipo:TipoNumero)=>run<number>('clientLinks','readonly',(s,set)=>{
+  const q=s.get(keyReserva(owner,tipo));q.onsuccess=()=>set((q.result as ReservaLocal|undefined)?.disponibles.length??0);
 });
+const valido=(n:NumeroReservado)=>typeof n?.numero==='string'&&/^[1-9]\d{0,19}$/.test(n.numero)&&/^[0-9a-f]{32}$/.test(n.token);
+const esVenta=(path:string)=>/^\/ventas-productos\/clientes\/(?:[1-9]\d*|local-[0-9a-f]{32})$/.test(path);
+export const tipoNumeracion=(path:string):TipoNumero|null=>path==='/arreglos'?'arreglo':esVenta(path)?'pedido':null;
+export class SinNumerosReservados extends Error {}
+
+export const solicitudNumeros=(owner:string,tipo:TipoNumero,minimo:number,objetivo:number)=>run<SolicitudNumeros|undefined>('clientLinks','readwrite',(s,set)=>{
+  const key=keyReserva(owner,tipo),q=s.get(key);
+  q.onsuccess=()=>{
+    const actual:ReservaLocal=q.result??{key,owner,dispositivo:nuevoId(),disponibles:[]};
+    if(actual.solicitud){set(actual.solicitud);return;}
+    if(actual.disponibles.length>=minimo){set(undefined);return;}
+    const solicitud={tipo,dispositivo:actual.dispositivo,operacion:nuevoId(),cantidad:Math.max(minimo,objetivo)-actual.disponibles.length};
+    s.put({...actual,solicitud});set(solicitud);
+  };
+});
+export const guardarNumeros=(owner:string,pedido:SolicitudNumeros,reservas:NumeroReservado[])=>{
+  if(!Array.isArray(reservas)||reservas.length!==pedido.cantidad||new Set(reservas.map(n=>n?.numero)).size!==reservas.length||
+     reservas.some(n=>!valido(n)||n.dispositivo!==pedido.dispositivo))throw new Error('No se pudieron verificar los números reservados.');
+  return run<void>('clientLinks','readwrite',s=>{
+    const q=s.get(keyReserva(owner,pedido.tipo));
+    q.onsuccess=()=>{
+      const actual=q.result as ReservaLocal|undefined;
+      if(actual?.solicitud?.operacion!==pedido.operacion)return;
+      s.put({...actual,solicitud:undefined,disponibles:[...actual.disponibles,...reservas]});
+    };
+  });
+};
+function original(body:Pending['body']){
+  const {reserva_numero:_reserva,registrado_local:_fecha,...resto}=body;
+  return JSON.stringify({...resto,...(Array.isArray(resto['lineas'])?{lineas:resto['lineas'].map(({reserva_numero:_r,...l})=>l)}:{})});
+}
+export const queueOperation=(row:Pending,numerar=false)=>{
+  const tipo=numerar?tipoNumeracion(row.path):null;
+  return run<Pending|{clientConflict:true}|{sinNumeros:true}>(tipo?'clientLinks':'pending','readwrite',(store,set,tx)=>{
+    const pending=tipo?tx.objectStore('pending'):store;
+    const prior=pending.get(row.key);
+    prior.onsuccess=()=>{
+      if(prior.result){
+        if(prior.result.path!==row.path||original(prior.result.body)!==original(row.body)){tx.abort();return;}
+        set(prior.result);return;
+      }
+      if(row.path==='/clientes'){
+        const list=pending.index('owner').getAll(row.owner);
+        list.onsuccess=()=>{
+          const rows=list.result as Pending[],[cedula,correo]=clientIdentity(row.body);
+          const duplicate=rows.find(p=>p.path==='/clientes'&&((cedula&&clientIdentity(p.body)[0]===cedula)||(correo&&clientIdentity(p.body)[1]===correo)));
+          if(duplicate){set(clientFields(duplicate.body)===clientFields(row.body)?duplicate:{clientConflict:true});return;}
+          if(rows.length>=250){tx.abort();return;}
+          pending.add(row);set(row);
+        };
+        return;
+      }
+      const count=pending.index('owner').count(row.owner);
+      count.onsuccess=()=>{
+        if(count.result>=250){tx.abort();return;}
+        if(!tipo){pending.add(row);set(row);return;}
+        const lineas=row.body['lineas'];
+        const cantidad=tipo==='arreglo'?1:Array.isArray(lineas)?lineas.length:0;
+        const q=store.get(keyReserva(row.owner,tipo));
+        q.onsuccess=()=>{
+          const wallet=q.result as ReservaLocal|undefined;
+          if(!wallet||cantidad<1||cantidad>30||wallet.disponibles.length<cantidad){set({sinNumeros:true});return;}
+          const elegidos=wallet.disponibles.slice(0,cantidad);
+          const body=tipo==='arreglo'?{...row.body,reserva_numero:elegidos[0]}
+            :{...row.body,lineas:(lineas as Record<string,unknown>[]).map((l,i)=>({...l,reserva_numero:elegidos[i]}))};
+          const guardado={...row,body};
+          store.put({...wallet,disponibles:wallet.disponibles.slice(cantidad)});
+          pending.add(guardado);set(guardado);
+        };
+      };
+    };
+  }).then(result=>{
+    if('clientConflict' in result)throw new QueuedClientConflict('Ya hay un cliente pendiente con esa cédula o correo. Revisa el registro antes de repetir.');
+    if('sinNumeros' in result)throw new SinNumerosReservados('No quedan números definitivos en este equipo. Conéctate para reponerlos antes de registrar.');
+    return result;
+  });
+};
 export const markIssue = (key:string,issue:string) => run<void>('pending','readwrite',s=>{
   const q=s.get(key);q.onsuccess=()=>{if(q.result)s.put({...q.result,issue});};
 });
@@ -86,6 +147,13 @@ export const syncedClientId = (owner:string,op:string) => run<number | undefined
 });
 export const completeClient = (row:Pending,id:number)=>run<void>('clientLinks','readwrite',(s,_set,tx)=>{
   s.put({key:row.key,owner:row.owner,id} satisfies ClientLink);
+  tx.objectStore('pending').delete(row.key);
+});
+export const syncedRepairId = (owner:string,op:string)=>run<number | undefined>('clientLinks','readonly',(s,set)=>{
+  const q=s.get(owner+':arreglo:'+op);q.onsuccess=()=>set((q.result as ClientLink | undefined)?.id);
+});
+export const completeRepair = (row:Pending,id:number)=>run<void>('clientLinks','readwrite',(s,_set,tx)=>{
+  s.put({key:row.owner+':arreglo:'+row.body['operacion'],owner:row.owner,id} satisfies ClientLink);
   tx.objectStore('pending').delete(row.key);
 });
 export const markClientUpload = (key:string)=>run<Pending | undefined>('pending','readwrite',(s,set)=>{

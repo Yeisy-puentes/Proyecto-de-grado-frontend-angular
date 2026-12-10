@@ -1,3 +1,4 @@
+import { referenceForRepair } from '../../core/offline/local-repairs';
 import { OfflineService } from '../../core/offline/offline.service';
 import { SyncIndicator } from '../../shared/components/sync-indicator';
 import { marcaDiaNoLaborable, type MarcaDiaNoLaborable } from '../../core/utils/calendario-colombia';
@@ -73,6 +74,7 @@ const EVENT_LABELS: Record<AgendaStatus | 'recordatorio', [string, string]> = {
   styleUrls: ['./agenda.css', './agenda.touch.css'],
 })
 export class Agenda implements OnInit {
+  protected readonly referenceForRepair = referenceForRepair;
   protected readonly access = inject(AuthService);
   private readonly http = inject(HttpClient);
   private readonly offline = inject(OfflineService);

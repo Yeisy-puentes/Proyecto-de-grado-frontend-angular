@@ -7,7 +7,7 @@ export type PaymentMethod = 'efectivo' | 'transferencia' | 'nequi' | 'daviplata'
 
 export interface Repair {
   id: number;
-  local?: { key: string; issue?: string };
+  local?: { key: string; issue?: string; clientOperation?: string };
   estadoLocal?: { issue?: string };
   /** Código visible: R001, R002... */
   code: string;

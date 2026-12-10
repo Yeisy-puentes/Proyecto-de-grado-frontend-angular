@@ -1,3 +1,4 @@
+import {guardarObjetivos,leerObjetivos,reservaDefecto,type ObjetivosReserva} from './reserva-preferencias';
 import { projectLocalSales } from './local-orders';
 import { CatalogService } from '../services/catalog.service';
 import type { RepairStatus } from '../models/repair.model';
@@ -7,7 +8,7 @@ import { Injectable, computed, inject, signal } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 import { environment } from '../../../environments/environment';
 import { AuthService } from '../auth/auth.service';
-import { allPending, clearClientLinks, clearSnapshots, completeClient, completeOperation, editUnsentClient, markClientUpload, markIssue, Pending, syncedClientId } from './offline-db';
+import { allPending, clearClientLinks, clearSnapshots, completeClient, completeRepair, completeOperation, syncedRepairId, editUnsentClient, markClientUpload, markIssue, Pending, syncedClientId, guardarNumeros, solicitudNumeros, numerosDisponibles, TipoNumero, NumeroReservado } from './offline-db';
 import { CopyResponse, mergeCopy } from './operational-refresh';
 import { loadOperational,markOperationalVerified,permissionFingerprint,purgeOperational,saveOperational } from './operational-store';
 import { localRepairs, projectLocalRepair, applyLocalRepairStatus } from './local-repairs';
@@ -51,6 +52,7 @@ export class OfflineService {
   readonly clientSync=signal(0);
   readonly measureSync=signal(0);
   readonly saleSync=signal(0);
+  repairIdForOperation(op:string){const owner=this.owner();return owner?syncedRepairId(owner,op):Promise.resolve(undefined);}
   clientIdForOperation(op:string){const owner=this.owner();return owner?syncedClientId(owner,op):Promise.resolve(undefined);}
   async editClientOperation(op:string,fields:Record<string,unknown>){
     const owner=this.owner();
@@ -83,6 +85,42 @@ export class OfflineService {
   private readonly refreshAfter=signal(0);
   readonly nextCopyCheckAt=this.refreshAfter.asReadonly();
   private forbiddenScope='';
+  private readonly versionObjetivos=signal(0);
+  readonly puedeConfigurarReserva=computed(()=>['Administrador','Superadministrador'].includes(this.auth.user()?.nombre_rol??''));
+  readonly objetivosReserva=computed(()=>{
+    this.versionObjetivos();
+    const owner=this.owner();
+    return owner&&this.puedeConfigurarReserva()?leerObjetivos(owner):reservaDefecto;
+  });
+  private readonly saldosReserva=signal<{owner:string;arreglo:number;pedido:number}|null>(null);
+  readonly disponibilidadReserva=computed(()=>{
+    const saldo=this.saldosReserva();
+    return this.enabled()&&saldo&&saldo.owner===this.owner()?saldo:null;
+  });
+  private async actualizarDisponibles(owner:string){
+    const [arreglo,pedido]=await Promise.all([numerosDisponibles(owner,'arreglo'),numerosDisponibles(owner,'pedido')]);
+    if(this.owner()===owner&&this.enabled())this.saldosReserva.set({owner,arreglo,pedido});
+  }
+  async guardarReserva(objetivos:ObjetivosReserva):Promise<boolean>{
+    const owner=this.owner();
+    if(!owner||!this.online()||!this.puedeConfigurarReserva())throw new Error('La configuración de números no está disponible.');
+    guardarObjetivos(owner,objetivos);this.versionObjetivos.update(n=>n+1);
+    if(!this.enabled())return true;
+    const r=await Promise.allSettled([this.reponerNumeros('arreglo',objetivos.arreglo),this.reponerNumeros('pedido',objetivos.pedido)]);
+    return r.every(x=>x.status==='fulfilled');
+  }
+  async reponerNumeros(tipo:TipoNumero,minimo=5):Promise<void>{
+    const owner=this.owner(),token=this.auth.token(),modulo=tipo==='arreglo'?'arreglos':'pedidos';
+    if(!owner||!this.enabled()||!navigator.onLine||!this.auth.canManage(modulo))return;
+    const objetivo=this.puedeConfigurarReserva()?leerObjetivos(owner)[tipo]:reservaDefecto[tipo];
+    const solicitud=await solicitudNumeros(owner,tipo,minimo,objetivo);
+    if(!solicitud||!this.enabled()||token!==this.auth.token()||owner!==this.owner())return;
+    const cuerpo=await firstValueFrom(this.http.post<{reservas:NumeroReservado[]}>(environment.apiUrl+'/sin-conexion/copia/numeros',solicitud,{timeout:7000}));
+    if(this.enabled()&&token===this.auth.token()&&owner===this.owner()){
+      await guardarNumeros(owner,solicitud,cuerpo.reservas);
+      await this.actualizarDisponibles(owner);
+    }
+  }
   scheduleRefresh(){this.refreshAfter.set(0);}
   async prepare(force=false){
     const u=this.auth.user(),owner=this.owner(),token=this.auth.token();
@@ -103,8 +141,10 @@ export class OfflineService {
       if(result.changed)await saveOperational(owner,scope,result.copy,checkedAt);
       else await markOperationalVerified(owner,scope,result.copy,checkedAt);
       if(this.enabled()&&owner===this.owner()){
+        const numeros=await Promise.allSettled([this.reponerNumeros('arreglo'),this.reponerNumeros('pedido')]);
+        if(!this.enabled()||owner!==this.owner()||token!==this.auth.token())return;
         this.lastCopy.set({owner,scope,at:result.copy.at,checkedAt});
-        this.message.set('');
+        this.message.set(numeros.some(r=>r.status==='rejected')?'No se pudieron actualizar los números de etiquetado. Se volverá a intentar.':'');
       }else await purgeOperational(owner);
     };
     try{
@@ -125,6 +165,7 @@ export class OfflineService {
     const rows=await allPending(owner);
     if(owner===this.owner()){
       this.rows.set(rows);
+      void this.actualizarDisponibles(owner).catch(()=>{});
       const u=this.auth.user();
       if(u&&rows.some(r=>/^\/ventas-productos\/clientes\/\d+$/.test(r.path)&&!r.body['clienteNombre'])){
         const copy=await loadOperational(owner,permissionFingerprint(u)).catch(()=>undefined);
@@ -141,7 +182,7 @@ export class OfflineService {
       if(this.enabled() && this.pending().length){this.message.set('Primero sincroniza o revisa los registros pendientes.');return;}
       if(this.enabled()){
         await clearSnapshots(owner); await clearClientLinks(owner); await purgeOperational(owner);
-        this.lastCopy.set(null); this.refreshAfter.set(0); this.forbiddenScope=''; setOfflineEnabled(owner,false);
+        this.lastCopy.set(null); this.saldosReserva.set(null); this.refreshAfter.set(0); this.forbiddenScope=''; setOfflineEnabled(owner,false);
       }
       else {
         if(!await this.auth.refreshAccess() || owner!==this.owner())return;
@@ -167,10 +208,13 @@ export class OfflineService {
         try {
           const sending=row.path==='/clientes'?await markClientUpload(row.key):row;
           if(!sending)break;
-          const result=await firstValueFrom(this.http.request<{id_cliente?:number}>(sending.method??'POST',environment.apiUrl+row.path,{body:sending.body,context:new HttpContext().set(replay,true)}));
+          const result=await firstValueFrom(this.http.request<{id_cliente?:number;id_arreglo?:number}>(sending.method??'POST',environment.apiUrl+row.path,{body:sending.body,context:new HttpContext().set(replay,true)}));
           if(row.path==='/clientes'){
             if(!Number.isSafeInteger(result?.id_cliente)||result.id_cliente!<1)throw new Error('Falta la referencia del cliente.');
             await completeClient(row,result.id_cliente!);
+          }else if(row.path==='/arreglos'){
+            if(!Number.isSafeInteger(result?.id_arreglo)||result.id_arreglo!<1)throw new Error('Falta la referencia del arreglo.');
+            await completeRepair(row,result.id_arreglo!);
           }else await completeOperation(row.key);
           synced=true;
           if (row.path.endsWith('/movimientos')||row.path.startsWith('/ventas-productos/clientes/')) this.orderSync.update(n=>n+1);

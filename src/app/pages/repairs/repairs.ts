@@ -159,8 +159,9 @@ export class Repairs implements OnDestroy {
     if(this.page()!==1)return [];
     const status=this.statusFilter();
     const term=normalizeLocalRepair(this.search()), date=this.searchDateKey();
-    return this.offline.pendingRepairs().filter(r=>(status==='all'||r.status===status)&&(date?r.deliveryDate===date:normalizeLocalRepair(r.clientName+' '+r.description).includes(term)));
+    return this.offline.pendingRepairs().filter(r=>(status==='all'||r.status===status)&&(date?r.deliveryDate===date:(normalizeLocalRepair(r.clientName+' '+r.description+' '+(r.number??'')+' R'+(r.number??'')).includes(term))));
   });
+  protected readonly filasVisibles=computed(()=>[...this.pendingRepairs().map(r=>this.offline.localRepairView(r)),...this.filasConEstado()]);
   protected readonly paginacion = signal<Paginacion|null>(null);
   protected readonly conteos = signal<Record<string,number>>({});
   private readonly clienteDetalle = signal<Client|null>(null);
@@ -268,7 +269,16 @@ export class Repairs implements OnDestroy {
   }
 
   // ---------- Cambio rápido de estado (clic en la etiqueta) ----------
-  protected readonly statuses = REPAIR_STATUSES;
+  protected opcionesEstado(repair:Repair):readonly RepairStatus[]{
+    if(!this.access.canManage('arreglos')||repair.estadoVisible||repair.status==='dado_de_baja'||repair.local?.issue||repair.estadoLocal?.issue)return [];
+    if(repair.status==='pendiente')return ['en_proceso','listo'];
+    if(repair.local||this.offline.online?.()===false)return repair.status==='en_proceso'?['listo']:[];
+    return REPAIR_STATUSES;
+  }
+
+  protected puedeNotificarEstado(repair:Repair):boolean{
+    return !repair.local&&this.offline.online?.()!==false;
+  }
   protected readonly statusLabels = STATUS_LABELS;
   protected readonly statusMenu = signal<{ repair: Repair; top: number; left: number } | null>(null);
   protected readonly changingStatusId = signal<number | null>(null);
@@ -297,7 +307,7 @@ export class Repairs implements OnDestroy {
 
   protected async changeStatus(repair: Repair, status: RepairStatus): Promise<void> {
     this.statusMenu.set(null);
-    if (status === repair.status) return;
+    if (status === repair.status || !this.opcionesEstado(repair).includes(status)) return;
     // "Entregar" no cambia el estado aquí: lleva al detalle del cliente con ese arreglo abierto
     // para cobrar el saldo (si lo hay) y marcarlo como entregado desde allí.
     if (status === 'entregado') {
@@ -411,6 +421,7 @@ export class Repairs implements OnDestroy {
   protected openDetail(repair: Repair, event: MouseEvent): void {
     // Los botones de la fila (estado, pago, editar, eliminar) tienen su propia acción.
     if ((event.target as HTMLElement).closest('button, a')) return;
+    if(repair.local){this.openLocalDetail(repair);return;}
     this.statusMenu.set(null);
     this.detailId.set(repair.id);
     this.clienteDetalle.set(null);
@@ -421,9 +432,10 @@ export class Repairs implements OnDestroy {
 
   }
 
-  protected openLocalDetail(row: ReturnType<OfflineService['pendingRepairs']>[number]): void {
+  protected openLocalDetail(repair:Repair): void {
+    this.statusMenu.set(null);
     this.clienteDetalle.set(null);
-    this.detailId.set(this.offline.localRepairView(row).id);
+    this.detailId.set(repair.id);
   }
 
   protected closeDetail(): void {

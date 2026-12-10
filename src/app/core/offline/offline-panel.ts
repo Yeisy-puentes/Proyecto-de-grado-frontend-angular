@@ -1,6 +1,7 @@
 import { Component, inject, signal } from '@angular/core';
 import { ConfirmService } from '../services/confirm.service';
 import { OfflineService } from './offline.service';
+import { cantidadReservaValida, minimoReserva, maximoReserva } from './reserva-preferencias';
 
 @Component({
   selector:'app-offline-panel',
@@ -21,6 +22,30 @@ import { OfflineService } from './offline.service';
         </button>
         <span class="u-text-sm u-font-semibold" role="status">{{state.enabled()?'Activo en este equipo':'Desactivado'}}</span>
       </div>
+      @if(state.puedeConfigurarReserva()){
+        <section class="reserve-settings u-stack-3" aria-labelledby="reserve-settings-title">
+          <h3 id="reserve-settings-title" class="u-font-bold u-text-navy">Reserva de números</h3>
+          <p class="u-text-sm u-text-muted">Define cuántos números de cada tipo procura tener listos este equipo. Reducir la cantidad no quita los números ya reservados. Las facturas y remisiones se numeran al sincronizar.</p>
+          <form class="u-stack-3" (submit)="$event.preventDefault(); guardarReserva(cantidadArreglos.valueAsNumber,cantidadPedidos.valueAsNumber)">
+            <div class="device-effects">
+              <div>
+                <label class="u-font-semibold" for="reserva-arreglos">Números de arreglos</label>
+                <input class="input" id="reserva-arreglos" type="number" inputmode="numeric" required step="1" [min]="minimo" [max]="maximo"
+                  [value]="state.objetivosReserva().arreglo" [disabled]="guardandoReserva()" #cantidadArreglos />
+                @if(state.disponibilidadReserva();as d){<small class="u-text-muted">Disponibles: {{d.arreglo}}</small>}
+              </div>
+              <div>
+                <label class="u-font-semibold" for="reserva-pedidos">Números de pedidos</label>
+                <input class="input" id="reserva-pedidos" type="number" inputmode="numeric" required step="1" [min]="minimo" [max]="maximo"
+                  [value]="state.objetivosReserva().pedido" [disabled]="guardandoReserva()" #cantidadPedidos />
+                @if(state.disponibilidadReserva();as d){<small class="u-text-muted">Disponibles: {{d.pedido}}</small>}
+              </div>
+            </div>
+            <button type="submit" class="btn btn--outline btn--sm" [disabled]="guardandoReserva()||state.preparing()||!state.online()">Guardar cantidades</button>
+            @if(avisoReserva()){<p class="u-text-sm" role="status">{{avisoReserva()}}</p>}
+          </form>
+        </section>
+      }
       @if(state.enabled()){
         @if(state.preparing()&&!state.copyReady()){<p role="status">Preparando copia operativa. Mantén abierta la aplicación.</p>}
         @else if(state.copyReady()){
@@ -51,12 +76,28 @@ import { OfflineService } from './offline.service';
     .device-effects{display:grid;gap:.7rem;grid-template-columns:repeat(auto-fit,minmax(min(100%,16rem),1fr))}
     .device-effects>div{border:1px solid #d8e6f4;border-radius:.65rem;padding:.75rem 1rem;background:#f6faff}
     dt{font-weight:650;color:#18395c}dd{margin:.25rem 0 0;color:#405773;font-size:.9rem}
+    .reserve-settings{border-top:1px solid #d8e6f4;padding-top:1rem}
+    .reserve-settings input{display:block;margin:.35rem 0}
     .issue{display:block;color:#852824;margin:.2rem 0}
   `],
 })
 export class OfflinePanel {
   protected readonly state=inject(OfflineService);
   protected readonly changing=signal(false);
+  protected readonly minimo=minimoReserva;
+  protected readonly maximo=maximoReserva;
+  protected readonly guardandoReserva=signal(false);
+  protected readonly avisoReserva=signal('');
+  protected async guardarReserva(arreglo:number,pedido:number){
+    if(this.guardandoReserva()||!this.state.online())return;
+    if(!cantidadReservaValida(arreglo)||!cantidadReservaValida(pedido)){this.avisoReserva.set('Ingresa cantidades enteras entre 5 y 100.');return;}
+    this.guardandoReserva.set(true);
+    try{
+      const repuesto=await this.state.guardarReserva({arreglo,pedido});
+      this.avisoReserva.set(repuesto?'Cantidades guardadas en este equipo.':'Cantidades guardadas; los números se repondrán al volver a comprobar la conexión.');
+    }catch{this.avisoReserva.set('No se pudieron guardar las cantidades en este equipo.');}
+    finally{this.guardandoReserva.set(false);}
+  }
   private readonly confirm=inject(ConfirmService);
   protected async toggle(){
     if(this.changing()||!this.state.online())return;

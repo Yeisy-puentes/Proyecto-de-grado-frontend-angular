@@ -21,6 +21,12 @@ Configuración se mantiene visible en el menú (ícono y explicación sin conexi
 
 - Historial de ventas muestra los pedidos sin factura o remisión en su paginado normal. Chrome abrió una sola vez un pedido ficticio entregado de 2016 y su detalle con el servidor detenido. La prueba unitaria conserva el abono sin inventar fecha ni método. No se cambió el entorno real de pruebas.
 
+## Números definitivos para etiquetas
+- Al habilitar el equipo, se reservan por defecto 40 números de arreglo y 20 de pedido por cuenta en ese navegador; administradores pueden ajustar entre 5 y 100 por tipo. La preparación repone cuando quedan menos de cinco; una venta con varias líneas requiere un número por pedido.
+- Se descuenta el número en la misma transacción de IndexedDB que guarda la operación. El servidor verifica cuenta, dispositivo, tipo y reserva, y consume el número en la misma transacción del alta. No reciclar números reservados: pueden existir etiquetas impresas. Puede haber saltos y el orden entre dispositivos no es necesariamente cronológico.
+- Si se agotan sin conexión, se pide reconectar antes de registrar, sin crear un número improvisado. Registros locales antiguos que nunca tuvieron número mantienen su comportamiento anterior al sincronizar. Facturas y remisiones reciben folio solo en el servidor al confirmar la venta.
+- Verificado en MariaDB y dos perfiles de Chrome ficticios, con caída real del servidor, recarga y reconexión invertida. La migración de backend está aplicada únicamente al contenedor sintético; no publicar ni activar sobre datos reales sin un plan de capacidad, restauración de contador/reservas y cifrado del dispositivo.
+
 ## Pruebas de recuperación
 - Pasó en Chrome con el servidor aislado realmente detenido y `navigator.onLine` en `true`: registrar 48.000 COP con abono de 20.000 COP, ver el saldo de 28.000 COP, cerrar y reabrir Chrome. Al restaurar solo el servidor se sincronizó sin evento `online`: un documento, un pedido y un abono. Guion: `pruebas/recuperacion-api.cjs`. Solo usa la base sintética y un puerto temporal.
 - Pendiente en iPhone real: instalar en la pantalla de inicio, activar el modo y esperar la copia dentro de la app instalada, cerrar y reabrir sin conexión, registrar una operación de prueba y reabrir con conexión. Verificar que se sincroniza sin depender de Background Sync ni de almacenamiento que pudiera tener Safari fuera de la app instalada.

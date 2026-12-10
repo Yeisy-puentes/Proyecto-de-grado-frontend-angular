@@ -57,7 +57,7 @@ export class Pedidos {
  private readonly pedidosLocalesCoincidentes=computed(()=>{
   const term=normalize(this.consulta()),fecha=this.fechaFiltro(),pedido=this.enfocado();
   return this.offline.pendingOrders().filter(p=>(!this.id||p.cliente_id===this.id)&&(!pedido||pedido===p.id)&&
-    (!fecha||p.prevista===fecha)&&(!term||normalize([p.cliente,p.producto,p.referencia,p.documento_tipo].join(' ')).includes(term)));
+    (!fecha||p.prevista===fecha)&&(!term||normalize([p.cliente,p.producto,p.referencia,p.documento_tipo,p.numero,"#"+p.numero].join(' ')).includes(term)));
  });
  private readonly pedidosLocalesFiltrados=computed(()=>this.estadoFiltro()&&this.estadoFiltro()!=='Pendiente'?[]:this.pedidosLocalesCoincidentes());
  protected readonly totalVisible=computed(()=>this.total()+this.pedidosLocalesFiltrados().length);
