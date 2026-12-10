@@ -26,20 +26,12 @@
 
   <!-- Grid de clientes -->
   <div #cardsGrid class="u-grid u-grid-cols-1 md:u-grid-cols-2 lg:u-grid-cols-3 u-gap-6 clients-grid" [style.min-height.px]="gridMinHeight() || null">
-    @for (local of pendingClients(); track local.key) {
-      <article class="card card-pad client-card" data-testid="cliente-local">
-        <div class="u-flex u-items-center u-gap-4 u-mb-4">
-          <div class="client-avatar" aria-hidden="true">{{ inicialesCliente(local.name) }}</div>
-          <h3 class="u-font-bold u-text-dark">{{ local.name }} <app-sync-indicator [issue]="local.issue" /></h3>
-        </div>
-      </article>
-    }
-    @for (client of pagedClients(); track client.id) {
-      <div class="card card-pad card-hover client-card">
+    @for (client of visibleClients(); track client.operacionLocal ?? client.id) {
+      <div class="card card-pad card-hover client-card" [attr.data-testid]="client.operacionLocal ? 'cliente-local' : null">
         <div class="u-flex u-items-center u-gap-4 u-mb-4">
           <div class="client-avatar" aria-hidden="true">{{ inicialesCliente(client.name) }}</div>
           <div>
-            <h3 class="u-font-bold u-text-dark">{{ client.name }}</h3>
+            <h3 class="u-font-bold u-text-dark">{{ client.name }} @if(client.operacionLocal){ <app-sync-indicator [issue]="client.revisionLocal" /> }</h3>
           </div>
         </div>
         <div class="u-stack-3 u-text-sm client-info">
@@ -64,7 +56,7 @@
           @if (access.canManage('clientes')) { <button class="btn btn--cyan btn--sm client-card__edit" type="button" (click)="editingClient.set(client)">
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 3a2.83 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5z"/></svg> Editar
           </button> }
-          <a [routerLink]="['/clientes', client.id]" class="btn btn--navy btn--sm client-card__detail" [attr.aria-label]="'Ver detalle de ' + client.name">
+          <a [routerLink]="['/clientes', client.operacionLocal ? 'local-' + client.operacionLocal : client.id]" class="btn btn--navy btn--sm client-card__detail" [attr.aria-label]="'Ver detalle de ' + client.name">
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg> Ver Detalle
           </a>
         </div>

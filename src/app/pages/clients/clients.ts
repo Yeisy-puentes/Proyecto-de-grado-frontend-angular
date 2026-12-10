@@ -43,12 +43,9 @@ export class Clients  {
   protected readonly pendingClients=computed(()=>{
     if(this.page()!==1||!this.access.canView('clientes'))return [];
     const query=normalize(this.search().trim()), known=new Set(this.pagedClients().map(c=>c.cedula));
-    return this.offline.pending().filter(row=>row.path==='/clientes').map(row=>({
-      key:row.key,issue:row.issue,
-      name:String(row.body['nombre_completo']??''),doc:String(row.body['cedula']??''),
-      email:String(row.body['correo']??''),phone:String(row.body['telefono']??''),
-    })).filter(c=>!known.has(c.doc)&&[c.name,c.doc,c.email,c.phone].some(v=>normalize(v).includes(query))).reverse();
+    return this.clientService.localClients().filter(c=>!known.has(c.cedula)&&[c.name,c.cedula,c.email,c.phone].some(v=>normalize(v).includes(query))).reverse();
   });
+  protected readonly visibleClients = computed(()=>[...this.pendingClients(),...this.pagedClients()]);
   protected readonly paginacion = signal<Paginacion|null>(null);
   private readonly recarga = signal(0);
   private readonly cardsGrid = viewChild<ElementRef<HTMLElement>>('cardsGrid');
@@ -97,14 +94,15 @@ export class Clients  {
     const client = this.editingClient();
     if (!client) return;
     try {
-      await this.clientService.update(client.id, data);
+      if(client.operacionLocal)await this.clientService.updateLocal(client.operacionLocal,data);
+      else await this.clientService.update(client.id, data);
       this.editingClient.set(null);
       this.recarga.update(n=>n+1);
       this.page.set(1);
       this.recarga.update(n=>n+1);
       this.toast.success('Cliente actualizado.');
     } catch (err) {
-      this.toast.error(apiErrorMessage(err, 'No se pudo actualizar el cliente'));
+      this.toast.error(apiErrorMessage(err, err instanceof Error?err.message:'No se pudo actualizar el cliente'));
     }
   }
 }

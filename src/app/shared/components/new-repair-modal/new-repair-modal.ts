@@ -34,6 +34,7 @@ export class NewRepairModal {
 
   readonly client = input.required<Client>();
   readonly created = output<Repair>();
+  readonly queued = output<void>();
   readonly close = output<void>();
 
   protected readonly saving = signal(false);
@@ -70,6 +71,7 @@ export class NewRepairModal {
       const abono = initialPayment > 0 && f.paymentMethod ? { amount: initialPayment, method: f.paymentMethod } : null;
       const repair = await this.repairService.create({
         clientId: this.client().id,
+        clientOperation: this.client().operacionLocal,
         description: f.description,
         status: 'pendiente',
         deliveryDate: f.deliveryDate,
@@ -80,7 +82,7 @@ export class NewRepairModal {
       this.toast.success(`Arreglo ${repair.code} registrado.`);
       this.created.emit(repair);
     } catch (err) {
-      if (isOfflinePending(err)) { this.toast.success(pendingMessage); this.close.emit(); return; }
+      if (isOfflinePending(err)) { this.toast.success(pendingMessage); this.queued.emit(); this.close.emit(); return; }
       this.toast.error(apiErrorMessage(err, 'No se pudo guardar el arreglo'));
     } finally {
       this.saving.set(false);

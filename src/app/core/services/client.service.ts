@@ -1,3 +1,4 @@
+import type { Pending } from '../offline/offline-db';
 import { OfflineService } from '../offline/offline.service';
 import { Pagina } from '../models/paginacion.model';
 import { HttpClient, HttpParams } from '@angular/common/http';
@@ -35,6 +36,29 @@ export class ClientService {
 
   getById(id: number): Client | undefined {
     return this.clientsState().find((c) => c.id === id);
+  }
+
+  localClients(): Client[] {
+    return this.offline.pending().filter(row=>row.path==='/clientes').map(row=>this.localClient(row));
+  }
+
+  private localClient(row:Pending): Client {
+    return {...mapClient({...row.body,id_cliente:0} as unknown as ApiCliente),
+      operacionLocal:String(row.body['operacion']),revisionLocal:row.issue};
+  }
+
+  async fetchLocal(op:string): Promise<Client> {
+    if(!/^[0-9a-f]{32}$/.test(op))throw new Error('Referencia inválida.');
+    await this.offline.refresh();
+    const local=this.localClients().find(c=>c.operacionLocal===op);
+    if(local)return local;
+    const id=await this.offline.clientIdForOperation(op);
+    if(!id)throw new Error('No se encontró el cliente en este equipo.');
+    return this.fetchById(id);
+  }
+
+  async updateLocal(op:string,data:ClientFormData):Promise<Client> {
+    return this.localClient(await this.offline.editClientOperation(op,{...toApiClient(data)}));
   }
 
   async fetchById(id: number): Promise<Client> {

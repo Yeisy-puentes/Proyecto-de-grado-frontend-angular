@@ -4,6 +4,7 @@ import type { Pending } from './offline-db';
 export interface LocalRepair {
   key: string;
   clientId: number;
+  clientOperation?: string;
   clientName: string;
   description: string;
   receivedDate: string;
@@ -23,7 +24,7 @@ export function localRepairs(rows:readonly Pending[], statusForId:(id:number)=>R
     const clientId=Number(b['id_cliente']);
     if(!Number.isSafeInteger(clientId)||(clientId<1&&!b['cliente_operacion']))return [];
     return [{
-      key:row.key,clientId,clientName:row.label??'',description:String(b['descripcion']??'Arreglo'),
+      key:row.key,clientId,clientOperation: typeof b['cliente_operacion']==='string'?b['cliente_operacion']:undefined,clientName:row.label??'',description:String(b['descripcion']??'Arreglo'),
       receivedDate:new Date(Date.parse(row.created)-18000000).toISOString().slice(0,10),
       deliveryDate:String(b['fecha_entrega']??''),deliveryTime:String(b['hora_entrega']??''),
       amount:Number(b['valor']??0),deposit:Number((b['abono_inicial'] as {monto?:number}|undefined)?.monto??0),

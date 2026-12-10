@@ -2,7 +2,7 @@ import { HttpErrorResponse, HttpInterceptorFn, HttpResponse } from '@angular/com
 import { inject } from '@angular/core';
 import { defer, filter, firstValueFrom, from } from 'rxjs';
 import { environment } from '../../../environments/environment';
-import { cacheSnapshot, completeOperation, getSnapshot, getSnapshots, markIssue, QueuedClientConflict, queueOperation } from './offline-db';
+import { cacheSnapshot, completeClient, completeOperation, getSnapshot, getSnapshots, markClientUpload, markIssue, QueuedClientConflict, queueOperation } from './offline-db';
 import { cacheAge, canReadOffline, offlineEnabled, offlineWrite, pendingMessage } from './offline-policy';
 import { readOperationalCopy } from './operational-copy';
 import { loadOperational, permissionFingerprint } from './operational-store';
@@ -75,9 +75,15 @@ export const offlineInterceptor:HttpInterceptorFn=(req,next)=>{
     }
     if(stored.key!==key||!navigator.onLine||!sameSession())throw queued();
     try{
-      const r=await firstValueFrom(next(req.clone({body})).pipe(filter(e=>e instanceof HttpResponse)));
+      const sending=path==='/clientes'?await markClientUpload(key):stored;
+      if(!sending)throw queued();
+      const r=await firstValueFrom(next(req.clone({body:sending.body})).pipe(filter(e=>e instanceof HttpResponse)));
+      if(path==='/clientes'){
+        const id=Number((r.body as { id_cliente?:number } | null)?.id_cliente);
+        if(!Number.isSafeInteger(id)||id<1)throw queued();
+        await completeClient(stored,id).catch(()=>{});
+      }else await completeOperation(key).catch(()=>{});
       // If local deletion fails after acknowledgement, retry uses the same operation ID.
-      await completeOperation(key).catch(()=>{});
       queue.scheduleRefresh();
       void queue.refresh().catch(()=>{});
       return r;

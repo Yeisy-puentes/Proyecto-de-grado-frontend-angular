@@ -6,7 +6,7 @@ import { Injectable, computed, inject, signal } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 import { environment } from '../../../environments/environment';
 import { AuthService } from '../auth/auth.service';
-import { allPending, clearSnapshots, completeOperation, markIssue, Pending } from './offline-db';
+import { allPending, clearClientLinks, clearSnapshots, completeClient, completeOperation, editUnsentClient, markClientUpload, markIssue, Pending, syncedClientId } from './offline-db';
 import { CopyResponse, mergeCopy } from './operational-refresh';
 import { loadOperational,markOperationalVerified,permissionFingerprint,purgeOperational,saveOperational } from './operational-store';
 import { localRepairs, projectLocalRepair } from './local-repairs';
@@ -38,6 +38,16 @@ export class OfflineService {
   }
   readonly repairSync=signal(0);
   readonly clientSync=signal(0);
+  clientIdForOperation(op:string){const owner=this.owner();return owner?syncedClientId(owner,op):Promise.resolve(undefined);}
+  async editClientOperation(op:string,fields:Record<string,unknown>){
+    const owner=this.owner();
+    if(!owner||!this.enabled()||!this.auth.canManage('clientes'))throw new Error('No se pudo editar el cliente.');
+    const row=await editUnsentClient(owner,op,fields);
+    if(typeof row==='string')throw new Error(row);
+    await this.refresh();
+    return row;
+  }
+
   readonly orderSync=signal(0);
   readonly busy=signal(false);
   readonly connected=signal(true);
@@ -112,7 +122,7 @@ export class OfflineService {
       await this.refresh();
       if(this.enabled() && this.pending().length){this.message.set('Primero sincroniza o revisa los registros pendientes.');return;}
       if(this.enabled()){
-        await clearSnapshots(owner); await purgeOperational(owner);
+        await clearSnapshots(owner); await clearClientLinks(owner); await purgeOperational(owner);
         this.lastCopy.set(null); this.refreshAfter.set(0); this.forbiddenScope=''; setOfflineEnabled(owner,false);
       }
       else {
@@ -137,8 +147,13 @@ export class OfflineService {
       for(const row of await allPending(owner)){
         if(owner!==this.owner()||token!==this.auth.token()||row.issue)break;
         try {
-          await firstValueFrom(this.http.post(environment.apiUrl+row.path,row.body,{context:new HttpContext().set(replay,true)}));
-          await completeOperation(row.key);
+          const sending=row.path==='/clientes'?await markClientUpload(row.key):row;
+          if(!sending)break;
+          const result=await firstValueFrom(this.http.post<{id_cliente?:number}>(environment.apiUrl+row.path,sending.body,{context:new HttpContext().set(replay,true)}));
+          if(row.path==='/clientes'){
+            if(!Number.isSafeInteger(result?.id_cliente)||result.id_cliente!<1)throw new Error('Falta la referencia del cliente.');
+            await completeClient(row,result.id_cliente!);
+          }else await completeOperation(row.key);
           synced=true;
           if (row.path.endsWith('/movimientos')||row.path.startsWith('/ventas-productos/clientes/')) this.orderSync.update(n=>n+1);
           if (row.path==='/clientes') this.clientSync.update(n=>n+1);

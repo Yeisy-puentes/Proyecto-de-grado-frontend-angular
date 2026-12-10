@@ -17,10 +17,12 @@
       <div class="card-header-gradient u-flex u-items-center u-gap-4 client-header">
         <div class="client-avatar" aria-hidden="true">{{ inicialesCliente(client.name) }}</div>
         <div class="u-flex-1">
-          <h3 class="u-text-2xl u-font-bold">{{ client.name }}</h3>
+          <h3 class="u-text-2xl u-font-bold">{{ client.name }} @if(client.operacionLocal){ <app-sync-indicator [issue]="client.revisionLocal" /> }</h3>
         </div>
         <div class="client-header__actions">
-          <a class="client-header__btn" [routerLink]="['/clientes', client.id, 'medidas']">Medidas</a>
+          @if (!client.operacionLocal) {
+            <a class="client-header__btn" [routerLink]="['/clientes', client.id, 'medidas']">Medidas</a>
+          }
           @if (access.canManage('clientes')) { <button type="button" class="client-header__btn" (click)="editOpen.set(true)">
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 3a2.83 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5z"/></svg>
             Editar
@@ -30,7 +32,7 @@
             Nuevo arreglo
           </button>
           }
-          @if (access.canManage('pedidos')) { <button type="button" class="client-header__btn client-header__btn--solid" (click)="abrirVenta()">
+          @if (!client.operacionLocal && access.canManage('pedidos')) { <button type="button" class="client-header__btn client-header__btn--solid" (click)="abrirVenta()">
             <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
             Agregar venta
           </button> }
@@ -359,7 +361,7 @@
           </button>
         </h3>
         <div id="historial-ventas-panel" [hidden]="!historialVentasAbierto()" class="history-accordion__body">
-          <app-historial-compras #comprasCliente [cliente]="client.id" [pedidoSaldo]="pedidoSaldo()" [mostrarEncabezado]="false" [detalleAbierto]="historialVentasAbierto()" (ventaRegistrada)="cargarPedidosActivos()" />
+          @if (!client.operacionLocal) { <app-historial-compras #comprasCliente [cliente]="client.id" [pedidoSaldo]="pedidoSaldo()" [mostrarEncabezado]="false" [detalleAbierto]="historialVentasAbierto()" (ventaRegistrada)="cargarPedidosActivos()" /> } @else { <p class="u-text-sm u-text-muted">No hay ventas registradas.</p> }
         </div>
       </section>
     }
@@ -377,7 +379,7 @@
 
 <!-- ============ MODAL: Nuevo Arreglo (cliente ya elegido) ============ -->
 @if (newRepairOpen() && client(); as client) {
-  <app-new-repair-modal [client]="client" (created)="onRepairCreated($event)" (close)="newRepairOpen.set(false)" />
+  <app-new-repair-modal [client]="client" (created)="onRepairCreated($event)" (queued)="onRepairQueued()" (close)="newRepairOpen.set(false)" />
 }
 
 <!-- ============ MODAL: Editar Cliente ============ -->

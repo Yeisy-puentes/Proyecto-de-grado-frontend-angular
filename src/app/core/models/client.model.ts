@@ -9,6 +9,7 @@ export interface Client {
   address: string;
   modifiedAt?: number;
   operacionLocal?: string;
+  revisionLocal?: string;
 }
 
 /** Datos del formulario de cliente (sin id, lo asigna el backend). */
