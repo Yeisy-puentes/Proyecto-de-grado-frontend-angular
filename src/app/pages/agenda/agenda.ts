@@ -108,7 +108,11 @@ export class Agenda implements OnInit {
   });
   private readonly entregasPorDia = computed(() => {
     const map = new Map<string, AgendaEntrega[]>();
-    for (const item of this.entregasConFicha()) {
+    const pendientes:AgendaEntrega[]=this.offline.pendingOrders()
+      .filter(p=>p.modalidad==='a_medida'&&p.prevista)
+      .map(p=>({tipo:'confeccion',id:p.id,pedidoId:p.id,clienteId:p.cliente_id,cliente:p.cliente,fecha:p.prevista,hora:p.hora,
+         estado:p.estado,detalle:p.producto,referidoPor:null,documentoTipo:p.documento_tipo,local:p}));
+    for (const item of [...this.entregasConFicha(),...pendientes]) {
       const rows = map.get(item.fecha) ?? [];
       rows.push(item);
       map.set(item.fecha, rows);
@@ -146,6 +150,7 @@ export class Agenda implements OnInit {
     effect((onCleanup) => {
       const params = this.rangoEntregas();
       this.offline.repairSync();
+      this.offline.saleSync();
       this.arreglosAgenda.set([]);
       this.entregasConFicha.set([]);
       this.cargandoEntregas.set(true);
@@ -380,6 +385,10 @@ export class Agenda implements OnInit {
     const clave=this.claveEntrega(item);
     if(this.panelEntrega()?.clave===clave){this.panelEntrega.set(null);return;}
     this.expandedRepairId.set(null);
+    if(item.local){
+      this.panelEntrega.set({clave,estado:'listo',detalle:{...item.local,fecha_medida:item.local.fecha_medida}});
+      return;
+    }
     const puedeConsultar=this.access.canView('pedidos') && !!item.pedidoId;
     const panel:PanelEntrega={clave,estado:puedeConsultar?'cargando':'resumen'};
     this.panelEntrega.set(panel);

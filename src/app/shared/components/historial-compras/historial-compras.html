@@ -120,7 +120,7 @@
   @for(p of saldosVisibles();track p.id){
    <article class="item stack venta-pendiente" [id]="'saldo-pedido-'+p.id" tabindex="-1">
     <div class="head">
-     <div><h4 class="u-font-bold">Pedido #{{p.numero}} · {{p.producto || 'Producto'}}</h4>
+     <div><h4 class="u-font-bold">Pedido@if(p.numero){ #{{p.numero}} } · {{p.producto || 'Producto'}} @if(!p.numero){<app-sync-indicator />}</h4>
       <p class="u-text-sm u-text-muted">{{p.estado || 'Sin estado'}} @if(p.fecha){ · {{p.fecha|date:'mediumDate':'+0000'}} }
        @if(p.documentoTipo && p.documentoNumero){ · {{nombreDocumento(p.documentoTipo)}} {{p.documentoNumero}} }
       </p>

@@ -268,7 +268,8 @@
                       <span class="repair-card__status" [class]="'repair-card__status--'+agendaStatusClass(estadoAgenda(event.item.estado) || 'archivado')"><span class="repair-card__status-dot" [class]="'status-dot--'+agendaStatusClass(estadoAgenda(event.item.estado) || 'archivado')"></span>{{event.item.estado || 'Sin estado'}}</span>
                       @if(event.item.tipo!=='confeccion'){<span class="agenda-tipo" [class]="'agenda-tipo--'+event.item.tipo">Producto</span>}
                     </div>
-                    <p class="agenda-numero" [attr.aria-label]="'Número de pedido ' + event.item.id">#{{event.item.id}}</p>
+                    @if(event.item.local;as local){<app-sync-indicator [issue]="local.issue" />}
+                    @else{<p class="agenda-numero" [attr.aria-label]="'Número de pedido ' + event.item.id">#{{event.item.id}}</p>}
                     <p class="repair-card__client">
                       @if (access.canView('clientes')) { <a class="agenda-cliente agenda-card-link" [routerLink]="event.item.pedidoId && access.canView('pedidos') ? ['/clientes',event.item.clienteId,'pedidos'] : ['/clientes',event.item.clienteId]" [queryParams]="event.item.pedidoId && access.canView('pedidos') ? {pedido:event.item.pedidoId} : null">{{event.item.cliente}}</a> }
                       @else { {{event.item.cliente}} }
@@ -289,7 +290,7 @@
                 <section [id]="'entrega-'+clave" [hidden]="!panel" class="repair-card__detail entrega-detalle" [attr.aria-label]="'Detalles del pedido #'+event.item.id">
                   @if (panel) {
                     @let d = panel.detalle;
-                    <p class="agenda-numero agenda-numero--detalle">Pedido #{{event.item.id}}</p>
+                    <p class="agenda-numero agenda-numero--detalle">Pedido@if(!event.item.local){ #{{event.item.id}} }</p>
                     <dl class="repair-card__grid entrega-datos">
                       <div class="repair-card__field"><dt class="repair-card__field-label">Producto</dt><dd class="repair-card__field-value">{{event.item.detalle || 'Sin registrar'}}</dd></div>
                       <div class="repair-card__field"><dt class="repair-card__field-label">Entrega prevista</dt><dd class="repair-card__field-value">{{event.item.fecha | date:'mediumDate':'+0000'}} · {{(event.item.hora | time12) || 'Sin hora'}}</dd></div>
@@ -299,7 +300,7 @@
                         @if(event.item.tipo==='producto' && d.talla?.trim()){<div class="repair-card__field"><dt class="repair-card__field-label">Talla</dt><dd class="repair-card__field-value">{{d.talla}}</dd></div>}
                         <div class="repair-card__field"><dt class="repair-card__field-label">Pagos registrados</dt><dd class="repair-card__field-value">{{d.pagado | currency:'COP':'$':'1.0-2'}}</dd></div>
                         <div class="repair-card__field"><dt class="repair-card__field-label">Saldo</dt><dd class="repair-card__field-value">{{d.saldo===null ? 'Por conciliar' : (d.saldo | currency:'COP':'$':'1.0-2')}}</dd></div>
-                        @if(event.item.tipo==='confeccion'){<div class="repair-card__field"><dt class="repair-card__field-label">Medidas vinculadas</dt><dd class="repair-card__field-value">{{d.toma ? ('Toma #'+d.medida) : 'Sin toma vinculada'}} @if(d.toma && d.fecha_medida){· {{d.fecha_medida | date:'mediumDate':'+0000'}}}</dd></div>}
+                        @if(event.item.tipo==='confeccion'){<div class="repair-card__field"><dt class="repair-card__field-label">Medidas vinculadas</dt><dd class="repair-card__field-value">{{d.medida ? (d.medida.startsWith('local-') ? 'Toma vinculada' : 'Toma #'+d.medida) : 'Sin toma vinculada'}} @if(d.toma && d.fecha_medida){· {{d.fecha_medida | date:'mediumDate':'+0000'}}}</dd></div>}
                       }
                     </dl>
                     @if(panel.estado==='cargando'){<p class="u-text-sm u-text-muted" role="status">Consultando detalles del pedido…</p>}

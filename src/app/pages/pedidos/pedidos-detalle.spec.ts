@@ -12,7 +12,7 @@ it('abre un panel lateral con el precio en las acciones inferiores solo para un 
   const user=signal({sub:1,nombre_rol:'Administrador',preferenciasPaginacion:{pedidos:20}});
   TestBed.configureTestingModule({ providers:[
     provideRouter([]),provideHttpClient(),provideHttpClientTesting(),
-    {provide:OfflineService,useValue:{pending:signal([]),orderSync:signal(0)}},
+    {provide:OfflineService,useValue:{pending:signal([]),orderSync:signal(0), saleSync:signal(0), pendingOrders:signal([])}},
     {provide:AuthService,useValue:{canManage:()=>true,canView:()=>true,user,guardarTamanoPagina:async (_vista:string,n:number)=>{user.update(x=>({...x,preferenciasPaginacion:{pedidos:n}}));return true;}}},
   ] });
   const f=TestBed.createComponent(Pedidos);

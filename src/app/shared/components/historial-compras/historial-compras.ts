@@ -1,3 +1,4 @@
+import { localDecimal, localOrderBalance } from '../../../core/offline/local-orders';
 import { OfflineService } from '../../../core/offline/offline.service';
 import { SyncIndicator } from '../sync-indicator';
 import { isOfflinePending, pendingMessage } from '../../../core/offline/offline-policy';
@@ -48,7 +49,8 @@ export class HistorialCompras{
  protected readonly preferenciaPagina = preferenciaTamanoPagina('historial-ventas');
  protected readonly pageSize = this.preferenciaPagina.tamano;
  readonly ventaRegistrada = output<void>();
- readonly cliente=input.required<number|string>();
+ readonly cliente=input<number|string>(0);
+ readonly clienteNombre=input('');
  private readonly offline=inject(OfflineService);
  readonly pedidoSaldo=input<string|null>(null);
  protected readonly auth=inject(AuthService);
@@ -63,8 +65,14 @@ export class HistorialCompras{
  protected readonly listado=signal<Historial|null>(null);
  private readonly saldoCliente=signal<{id:number|string;saldo:SaldoVentas}|null>(null);
  readonly saldoVentas=computed(()=>{
+  if(!this.cliente())return null;
   const resumen=this.saldoCliente();
-  return resumen && resumen.id===this.cliente() ? resumen.saldo : null;
+  const base=resumen?.id===this.cliente()?resumen.saldo:null;
+  const {debidos,cents}=localOrderBalance(this.ventasLocales().flatMap(s=>s.lineas));
+  if(!base&&!debidos.length)return null;
+  const previo=centavos(base?.pendiente??'0')??0n;
+  return {pendiente:localDecimal(previo+cents),cantidad:(base?.cantidad??0)+debidos.length,porConciliar:base?.porConciliar??0,
+   detalle:[...debidos.map(p=>({id:p.id,numero:'',producto:p.producto,estado:p.estado,fecha:p.ingreso,documentoTipo:p.documento_tipo,documentoNumero:null,saldo:p.saldo})),...(base?.detalle??[])]};
  });
  readonly cargandoSaldoVentas=computed(()=>this.cargando());
  protected readonly catalogo=signal<Producto[]>([]);
@@ -74,21 +82,13 @@ export class HistorialCompras{
   return this.offline.pending().filter(r=>r.path==='/medidas-clientes/'+this.cliente()&&!r.issue)
    .map(r=>({id:'local-'+String(r.body['operacion']),fecha:String(r.body['fecha']??'')??null})).reverse();
  }
+ protected readonly ventasLocales=computed(()=>this.offline.pendingSales().filter(s=>s.clienteId===String(this.cliente())));
  protected readonly documentosVisibles=computed(()=>{
   const oficiales=this.listado()?.documentos??[];
   if(this.paginaDocumentos()!==1)return oficiales;
-  const locales=this.offline.pending().filter(r=>r.path==='/ventas-productos/clientes/'+this.cliente()).map(r=>{
-   const br=r.body as {tipo:Documento['tipo'];fecha:string;abono?:{monto:string};lineas:Array<Borrador&{precioEsperado:string;productoNombre?:string}>};
-   let abono=centavos(br.abono?.monto??'')??0n;
-   const lineas=br.lineas.map((l,i)=>{
-    const bruto=(centavos(l.precioEsperado)??0n)*BigInt(l.cantidad), neto=bruto-(centavos(l.descuento)??0n);
-    const pago=neto<abono?neto:abono;abono-=pago;
-    return {id:r.key+':'+i,documento:null,documentoTipo:null,documentoNumero:null,numero:'',producto:l.productoNombre??this.producto(l.producto)?.nombre??'Producto',
-     hora:l.hora,observaciones:l.observaciones,cantidad:l.cantidad,talla:l.talla||null,modalidad:l.modalidad,estado:'Pendiente',fecha:br.fecha,prevista:l.prevista,
-     medida:l.medida||null,valor:decimal(bruto),descuento:l.descuento,precio_unitario:l.precioEsperado,pagado:decimal(pago),saldo_verificable:true} satisfies Linea;
-   });
-   return {id:r.key,tipo:br.tipo,numero:'',fecha:br.fecha,observaciones:null,resolucion:null,lineas,local:true,issue:r.issue} satisfies Documento;
-  }).reverse();
+  const locales=this.ventasLocales().map(s=>({id:s.id,tipo:s.tipo,numero:'',fecha:s.fecha,observaciones:null,resolucion:null,local:true,issue:s.issue,
+   lineas:s.lineas.map(p=>({...p,documento:null,documentoTipo:null,documentoNumero:null,fecha:p.ingreso,saldo_verificable:true})),
+  } satisfies Documento));
   return [...locales,...oficiales];
  });
  protected readonly camposMedidas=CAMPOS_MEDIDAS;
@@ -187,6 +187,7 @@ export class HistorialCompras{
   void this.cargar();
  }
  protected async cargar(id=this.cliente(),abierto=this.detalleAbierto()){
+  if(!id)return;
   const sec=++this.consulta;
   const params:Record<string,string|number>=abierto?{paginaDocumentos:this.paginaDocumentos(),paginaAnteriores:this.paginaAnteriores(),paginaConfecciones:this.paginaConfecciones(),porPagina:this.pageSize()}:{soloResumen:'1'};
   this.cargando.set(true);
@@ -212,7 +213,7 @@ export class HistorialCompras{
  }
  protected readonly saldoPorPedido=computed(()=>new Map(this.pendientes().map(p=>[p.id,p])));
  protected seleccionarCobro(p:PedidoConSaldo):void {
-  if(this.guardandoCobro()||this.pendienteVerificacion())return;
+  if(p.id.startsWith('local-')||this.guardandoCobro()||this.pendienteVerificacion())return;
   const indice=this.pendientes().findIndex(x=>x.id===p.id);
   if(indice<0)return;
   this.paginaSaldos.set(Math.floor(indice/this.porPaginaSaldo)+1);
@@ -222,6 +223,7 @@ export class HistorialCompras{
     {injector:this.injector});
  }
  protected puedeCobrar(p:PedidoConSaldo):boolean{
+  if(p.id.startsWith('local-'))return false;
   return this.auth.canManage('pedidos') &&
     ['pedido','pendiente','en confección','listo','terminado','termidado','entregado'].includes(p.estado?.trim().toLowerCase()??'');
  }
@@ -385,6 +387,7 @@ export class HistorialCompras{
   const lineas=this.borrador().map(l=>({...l,
    descuento:decimal(centavos(l.descuento)!),
    precioEsperado:this.producto(l.producto)!.precio,
+   productoReferencia:this.producto(l.producto)!.referencia,
    productoNombre:this.producto(l.producto)!.nombre,
    observaciones:l.modalidad==='a_medida'?l.observaciones.trim():undefined
   }));
@@ -396,7 +399,7 @@ export class HistorialCompras{
    if(!await this.confirm.ask({title:'Registrar venta',message:mensaje,confirmLabel:'Registrar venta',tone:'warning'}))return;
    const abono=resumen.abono>0n&&metodo ? {monto:decimal(resumen.abono),metodo:String(await this.metodos.methodId(metodo))} : undefined;
    if(!this.pedidoClave)this.pedidoClave=Array.from(crypto.getRandomValues(new Uint8Array(16)),x=>x.toString(16).padStart(2,'0')).join('');
-   const r=await firstValueFrom(this.http.post<{id:string;numero:string}>(this.base+'/clientes/'+cliente,{...data,lineas,abono,operacion:this.pedidoClave}));
+   const r=await firstValueFrom(this.http.post<{id:string;numero:string}>(this.base+'/clientes/'+cliente,{...data,lineas,abono,operacion:this.pedidoClave,clienteNombre:this.clienteNombre()}));
    this.ventaRegistrada.emit();this.pedidoClave='';this.nueva.set(false);this.estado.set('Venta registrada: '+this.nombreDocumento(String(data['tipo']))+' '+r.numero+'.');this.paginaDocumentos.set(1);await this.cargar(cliente);
   }catch(e){if(isOfflinePending(e)){this.pedidoClave='';this.nueva.set(false);this.estado.set(pendingMessage);return;}if(e instanceof HttpErrorResponse&&e.status>=400&&e.status<500)this.pedidoClave='';this.mensaje(e);}finally{this.ocupado.set(false);}
  }

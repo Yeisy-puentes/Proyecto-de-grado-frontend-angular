@@ -1,3 +1,5 @@
+import { normalize } from '../../core/utils/text.utils';
+import { SyncIndicator } from '../../shared/components/sync-indicator';
 import { OfflineService } from '../../core/offline/offline.service';
 import { isOfflinePending, pendingMessage } from '../../core/offline/offline-policy';
 import { preferenciaTamanoPagina } from '../../core/utils/tamano-pagina';
@@ -23,10 +25,10 @@ import { ConfirmService } from '../../core/services/confirm.service';
 import { AuthService } from '../../core/auth/auth.service';
 import { environment } from '../../../environments/environment';
 type Pago={id:string;monto:string;clase:string;fecha:string|null;metodo:string|null};
-type Pedido={id:string;numero:string;cliente_id:number;cliente:string;producto:string;referencia:string;talla:string;modalidad:'talla'|'a_medida'|null;medida:string|null;fecha_medida:string|null;saldo:string|null;cantidad:number;valor:string|null;descuento:string|null;bono:string|null;observaciones:string|null;referido_por:string|null;estado:string;prevista:string|null;hora:string|null;entrega:string|null;pagos:Pago[];ingreso?:string|null;hora_entrega?:string|null;precio_unitario?:string|null;documento_numero?:string|null;documento_tipo?:'factura'|'remision'|null;pagado?:string;toma?:{dimensiones:Record<string,string|number|null>;observaciones:string|null}|null};
+type Pedido={id:string;numero:string;cliente_id:number|string;local?:boolean;issue?:string;cliente:string;producto:string;referencia:string;talla:string;modalidad:'talla'|'a_medida'|null;medida:string|null;fecha_medida:string|null;saldo:string|null;cantidad:number;valor:string|null;descuento:string|null;bono:string|null;observaciones:string|null;referido_por:string|null;estado:string;prevista:string|null;hora:string|null;entrega:string|null;pagos:Pago[];ingreso?:string|null;hora_entrega?:string|null;precio_unitario?:string|null;documento_numero?:string|null;documento_tipo?:'factura'|'remision'|null;pagado?:string;toma?:{dimensiones:Record<string,string|number|null>;observaciones:string|null}|null};
 type Producto={id:string;referencia:string;nombre:string;descripcion:string;precio:string|null};
 @Component({
- imports:[EditarPrecio, RouterLink, CurrencyPipe, DatePipe,BajaTrabajo,Time12Pipe,NgTemplateOutlet,DateHolidaysDirective,Pagination,SearchBox,SelectDropdown,StatusBadge],
+ imports:[SyncIndicator,EditarPrecio, RouterLink, CurrencyPipe, DatePipe,BajaTrabajo,Time12Pipe,NgTemplateOutlet,DateHolidaysDirective,Pagination,SearchBox,SelectDropdown,StatusBadge],
  templateUrl:'./pedidos.html',styleUrl:'./pedidos.css',
  host:{'(document:click)':'cerrarMenuEstado()', '(window:resize)':'cerrarMenuEstado()'}
 })
@@ -52,9 +54,16 @@ export class Pedidos {
  protected readonly fechaFiltro=this.id?signal(''):urlParam('fecha','');
  protected readonly total=signal(0);
  protected readonly conteos=signal<{estado:string;cantidad:number}[]>([]);
+ private readonly pedidosLocalesCoincidentes=computed(()=>{
+  const term=normalize(this.consulta()),fecha=this.fechaFiltro(),pedido=this.enfocado();
+  return this.offline.pendingOrders().filter(p=>(!this.id||p.cliente_id===this.id)&&(!pedido||pedido===p.id)&&
+    (!fecha||p.prevista===fecha)&&(!term||normalize([p.cliente,p.producto,p.referencia,p.documento_tipo].join(' ')).includes(term)));
+ });
+ private readonly pedidosLocalesFiltrados=computed(()=>this.estadoFiltro()&&this.estadoFiltro()!=='Pendiente'?[]:this.pedidosLocalesCoincidentes());
+ protected readonly totalVisible=computed(()=>this.total()+this.pedidosLocalesFiltrados().length);
  protected readonly opcionesEstado=computed(()=>[
-  {value:'',label:'Todos',count:this.conteos().reduce((n,x)=>n+Number(x.cantidad),0)},
-  ...['Pendiente','En confección','Listo','Entregado','Archivado','Dado de baja'].map(value=>({value,label:value,count:Number(this.conteos().find(x=>x.estado===value)?.cantidad??0)}))
+  {value:'',label:'Todos',count:this.conteos().reduce((n,x)=>n+Number(x.cantidad),0)+this.pedidosLocalesCoincidentes().length},
+  ...['Pendiente','En confección','Listo','Entregado','Archivado','Dado de baja'].map(value=>({value,label:value,count:Number(this.conteos().find(x=>x.estado===value)?.cantidad??0)+(value==='Pendiente'?this.pedidosLocalesCoincidentes().length:0)}))
  ]);
  protected readonly pedidoAbierto=signal<string|null>(null);
  protected readonly nuevoPedidoAbierto=signal(false);
@@ -63,7 +72,7 @@ export class Pedidos {
  private esperaBusqueda?:ReturnType<typeof setTimeout>;
  private solicitud=0;
 
- protected puedeEditarPrecio(p:Pedido){return !p.entrega && ['Pendiente','En confección','Listo'].includes(p.estado);}
+ protected puedeEditarPrecio(p:Pedido){return !p.local && !p.entrega && ['Pendiente','En confección','Listo'].includes(p.estado);}
  protected readonly inicialesCliente=inicialesCliente;
  protected readonly detalleActivo=computed(()=>this.pedidos().find(p=>p.id===this.pedidoAbierto())??null);
  private anclaDetalle:HTMLElement|null=null;
@@ -89,7 +98,7 @@ export class Pedidos {
   }
  }
  protected puedeCambiarEstado(p:Pedido):boolean{
-  return this.auth.canManage('pedidos')&&(this.puedeMarcarListo(p)||p.estado==='Listo'&&p.saldo!==null);
+  return !p.local&&this.auth.canManage('pedidos')&&(this.puedeMarcarListo(p)||p.estado==='Listo'&&p.saldo!==null);
  }
  protected puedeMarcarListo(p:Pedido):boolean{return ['Pendiente','En confección'].includes(p.estado);}
  protected abrirMenuEstado(p:Pedido,event:MouseEvent):void{
@@ -191,8 +200,8 @@ export class Pedidos {
  private readonly pedidosServidor=signal<Pedido[]>([]);
  protected readonly pedidos=computed(()=>{
   const rows=this.offline.pending().filter(r=>!r.issue&&r.path.endsWith('/movimientos'));
-  if(!rows.length)return this.pedidosServidor();
-  return this.pedidosServidor().map(p=>{
+  const local=this.pagina()===1?this.pedidosLocalesFiltrados():[];
+  return [...local,...this.pedidosServidor().map(p=>{
    let view=p;
    for(const row of rows){
     if(!row.path.endsWith('/'+p.id+'/movimientos'))continue;
@@ -203,7 +212,7 @@ export class Pedidos {
     view={...view,estado,saldo,...(action==='entrega'?{entrega:String(row.body['fecha_pago_local']??'')}:{} )};
    }
    return view;
-  });
+  })];
  });
  protected readonly siguiente=signal<string|null>(null);
  protected readonly error=signal('');
@@ -217,9 +226,11 @@ export class Pedidos {
  constructor(){
   inject(DestroyRef).onDestroy(()=>{clearTimeout(this.esperaBusqueda);this.solicitud++;});
   this.cargar();
+  let sales=this.offline.saleSync();
+  effect(()=>{const n=this.offline.saleSync();if(n!==sales){sales=n;untracked(()=>this.cargar());}});
   let synced=this.offline.orderSync();
   effect(()=>{const n=this.offline.orderSync();if(n!==synced){synced=n;untracked(()=>this.cargar());}});
-  if(this.id && this.auth.canManage('pedidos')){
+  if(this.id && !this.id.startsWith('local-') && this.auth.canManage('pedidos')){
    this.http.get<{medidas:{id:string;fecha:string|null}[]}>(environment.apiUrl+'/medidas-clientes/'+this.id).subscribe({next:r=>this.medidas.set(r.medidas),error:()=>this.error.set('No se pudieron consultar las medidas del cliente.')});
   }
   this.http.get<{productos:Producto[];tipos:{id:string;nombre:string}[]}>(this.base+'/catalogo').subscribe({next:r=>{this.productos.set(r.productos);this.tipos.set(r.tipos);},error:()=>this.error.set('No se pudo consultar el catálogo.')});
@@ -233,7 +244,7 @@ export class Pedidos {
   });
  }
  protected aMedida(p:Pedido){return p.modalidad==='a_medida'||/^sobre medidas?$/i.test(p.talla?.trim()||'');}
- protected puedeMover(p:Pedido){return this.puedeMarcarListo(p)||p.estado==='Listo'&&p.saldo!==null||p.estado==='Entregado'&&(this.saldo(p)??0)>0;}
+ protected puedeMover(p:Pedido){return !p.local&&(this.puedeMarcarListo(p)||p.estado==='Listo'&&p.saldo!==null||p.estado==='Entregado'&&(this.saldo(p)??0)>0);}
  protected async buscarClientes(term:string){
   const seq=++this.clientSearch;
   this.coincidencias.set([]);this.mensajeClientes.set('');
@@ -255,6 +266,10 @@ export class Pedidos {
   if(desde)params['desde']=desde;
   if(this.fechaFiltro())params['fecha']=this.fechaFiltro();
   const pedido=this.enfocado();
+  if(this.id?.startsWith('local-')||pedido?.startsWith('local-')){
+   this.nombre.set(this.pedidosLocalesFiltrados()[0]?.cliente??'');
+   this.pedidosServidor.set([]);this.cargando.set(false);this.siguiente.set(null);return;
+  }
   if(pedido)params['pedido']=pedido;
   if(this.consulta().trim())params['buscar']=this.consulta().trim();
   if(this.estadoFiltro())params['estado']=this.estadoFiltro();

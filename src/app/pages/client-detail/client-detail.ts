@@ -123,6 +123,11 @@ export class ClientDetail implements OnInit {
     }
   }
   protected readonly pedidosActivos = signal<PedidoActivo[]>([]);
+  protected readonly pedidosLocales=computed(()=>{
+    const cliente=this.client();
+    const ref=cliente?.operacionLocal?'local-'+cliente.operacionLocal:String(cliente?.id);
+    return this.offline.pendingOrders().filter(p=>p.cliente_id===ref);
+  });
   protected readonly totalPedidosActivos = signal(0);
   protected readonly paginaPedidosActivos = signal(1);
   protected readonly preferenciaPagina = preferenciaTamanoPagina('pedidos-activos');
@@ -190,7 +195,6 @@ export class ClientDetail implements OnInit {
       const op=this.localOperation();
       this.client.set(op?await this.clientService.fetchLocal(op):await this.clientService.fetchById(Number(this.id())));
       if(op && !this.client()?.operacionLocal) this.openOfficialClient(this.client()!.id);
-      void this.cargarPedidosActivos();
       if (this.pedidoSaldo() || this.route.snapshot.fragment === 'compras-cliente') this.historialVentasAbierto.set(true);
       if (this.route.snapshot.fragment === 'history') this.historialArreglosAbierto.set(true);
       if (this.venta()==='1' && this.access.canManage('pedidos')) this.abrirVenta();
@@ -268,6 +272,7 @@ export class ClientDetail implements OnInit {
       if (solicitud === this.solicitudResumen) this.resumenArreglos.set(null);
     }
   }
+  protected readonly esClienteLocal=computed(()=>!!this.client()?.operacionLocal);
   protected readonly stats = computed(() => {
     const resumen = this.resumenArreglos();
     const local=this.pendingRepairs().filter(r=>!r.issue&&r.status!=='dado_de_baja'&&r.amount>r.deposit);
@@ -317,6 +322,10 @@ export class ClientDetail implements OnInit {
   });
 
   constructor() {
+    effect(()=>{
+      this.offline.saleSync();
+      if(this.client())untracked(()=>void this.cargarPedidosActivos(this.paginaPedidosActivos()));
+    });
     effect(() => {
       this.offline.clientSync?.();
       const op=this.localOperation();
@@ -326,7 +335,6 @@ export class ClientDetail implements OnInit {
         const oficial=await this.clientService.fetchById(id);
         if(this.localOperation()!==op)return;
         this.client.set(oficial);
-        void this.cargarPedidosActivos();
         this.openOfficialClient(id);
       }).catch(()=>{});
     });

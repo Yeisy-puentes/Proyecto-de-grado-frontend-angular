@@ -84,7 +84,7 @@
           <dl class="balance-card__breakdown">
             <div>
               <dt>Arreglos <span class="balance-card__count">({{ balance.cantidadArreglos }} {{ balance.cantidadArreglos === 1 ? 'arreglo' : 'arreglos' }})</span></dt>
-              <dd>{{ resumenArreglos() ? (balance.arreglos | cop) : "No disponible" }}</dd>
+              <dd>{{ (resumenArreglos() || esClienteLocal()) ? (balance.arreglos | cop) : "No disponible" }}</dd>
             </div>
             @if (balance.canViewVentas) {
               <div>
@@ -137,7 +137,17 @@
         </div>
         @if (access.canView('pedidos')) {
           <div class="active-work__group active-work__group--orders" aria-label="Pedidos activos">
-            <h4>Pedidos @if (!errorPedidosActivos() && !cargandoPedidosActivos()) { <span>{{ totalPedidosActivos() }}</span> }</h4>
+            <h4>Pedidos @if (!errorPedidosActivos() && !cargandoPedidosActivos()) { <span>{{ totalPedidosActivos() + pedidosLocales().length }}</span> }</h4>
+            @if (paginaPedidosActivos()===1) {
+              @for (p of pedidosLocales(); track p.id) {
+                <a data-testid="pedido-local-activo" class="active-work__row" [routerLink]="['/clientes', p.cliente_id, 'pedidos']" [queryParams]="{pedido:p.id}">
+                  <span class="active-work__detail"><strong>Pedido</strong> <span>{{p.producto}}</span>
+                    <small>{{p.modalidad==='a_medida'?'A medida · ':''}}{{p.prevista ? (fromDateKey(p.prevista) | date:'d MMM y') : 'Sin fecha prevista'}}@if(p.hora){ · {{p.hora | time12}} }</small>
+                  </span>
+                  <span class="u-flex u-items-center u-gap-2"><app-status-badge status="pendiente" /><app-sync-indicator [issue]="p.issue" /></span>
+                </a>
+              }
+            }
             @if (cargandoPedidosActivos()) {
               <p class="active-work__empty" role="status">Cargando pedidos…</p>
             } @else if (errorPedidosActivos()) {
@@ -155,7 +165,7 @@
                     <app-status-badge [status]="estadoPedido[p.estado]" />
                   }
                 </a>
-              } @empty { <p class="active-work__empty">No hay pedidos activos.</p> }
+              } @empty { @if(!pedidosLocales().length){<p class="active-work__empty">No hay pedidos activos.</p>} }
             }
             <app-pagination [total]="totalPedidosActivos()" [pageSize]="tamanoPedidosActivos()" [elegirTamano]="true"
               (pageSizeChange)="preferenciaPagina.elegir($event); cargarPedidosActivos(1)"
@@ -359,7 +369,7 @@
           </button>
         </h3>
         <div id="historial-ventas-panel" [hidden]="!historialVentasAbierto()" class="history-accordion__body">
-          <app-historial-compras #comprasCliente [cliente]="client.operacionLocal ? 'local-' + client.operacionLocal : client.id" [pedidoSaldo]="pedidoSaldo()" [mostrarEncabezado]="false" [detalleAbierto]="historialVentasAbierto()" (ventaRegistrada)="cargarPedidosActivos()" />
+          <app-historial-compras #comprasCliente [cliente]="client.operacionLocal ? 'local-' + client.operacionLocal : client.id" [clienteNombre]="client.name" [pedidoSaldo]="pedidoSaldo()" [mostrarEncabezado]="false" [detalleAbierto]="historialVentasAbierto()" (ventaRegistrada)="cargarPedidosActivos()" />
         </div>
       </section>
     }

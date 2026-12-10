@@ -1,3 +1,4 @@
+import { projectLocalSales } from './local-orders';
 import { CatalogService } from '../services/catalog.service';
 import type { RepairStatus } from '../models/repair.model';
 import { COPY_REFRESH_MS } from './activity-window';
@@ -28,6 +29,9 @@ export class OfflineService {
   readonly enabled=computed(()=>{this.preference();const id=this.owner();return !!id && offlineEnabled(id);});
   private readonly rows=signal<Pending[]>([]);
   readonly pending=computed(()=>this.rows().filter(row=>row.owner===this.owner()));
+  private readonly draftClientNames=signal<ReadonlyMap<string,string>>(new Map());
+  readonly pendingSales=computed(()=>projectLocalSales(this.pending(),this.draftClientNames()));
+  readonly pendingOrders=computed(()=>this.pendingSales().flatMap(s=>s.lineas));
   readonly pendingRepairs=computed(()=>localRepairs(this.pending(), id=>this.catalog.repairStatus(id)));
   private readonly provisionalIds=new Map<string,number>();
   private nextProvisionalId=-1;
@@ -114,6 +118,11 @@ export class OfflineService {
     const rows=await allPending(owner);
     if(owner===this.owner()){
       this.rows.set(rows);
+      const u=this.auth.user();
+      if(u&&rows.some(r=>/^\/ventas-productos\/clientes\/\d+$/.test(r.path)&&!r.body['clienteNombre'])){
+        const copy=await loadOperational(owner,permissionFingerprint(u)).catch(()=>undefined);
+        if(owner===this.owner())this.draftClientNames.set(new Map((copy?.clients??[]).map(c=>[String(c['id_cliente']),String(c['nombre_completo']??'')])));
+      }else this.draftClientNames.set(new Map());
       if(rows.some(row=>row.path==='/arreglos'&&!row.repairStatus))void this.catalog.ensureLoaded().catch(()=>{});
     }
   }
