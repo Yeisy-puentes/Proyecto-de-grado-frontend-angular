@@ -113,6 +113,9 @@
       <div class="active-work__columns">
         <div class="active-work__group" aria-label="Arreglos activos">
           <h4>Arreglos @if (!errorActivos() && !cargandoActivos()) { <span>{{ totalArreglosActivos() }}</span> }</h4>
+          @for (local of pendingRepairs(); track local.key) {
+            <app-local-repair-card data-testid="arreglo-local-activo" [repair]="local" />
+          }
           @if (cargandoActivos()) {
             <p class="active-work__empty" role="status">Cargando arreglos activos…</p>
           } @else if (errorActivos()) {
@@ -126,7 +129,7 @@
               </span>
               <app-status-badge [status]="r.status" />
             </button>
-          } @empty { <p class="active-work__empty">No hay arreglos activos.</p> }
+          } @empty { @if (!pendingRepairs().length) { <p class="active-work__empty">No hay arreglos activos.</p> } }
           @if (totalArreglosActivos() > 5) {
             <app-pagination [total]="totalArreglosActivos()" [pageSize]="5" [page]="paginaArreglosActivos()" (pageChange)="cargarArreglosActivos($event)" />
           }
@@ -214,6 +217,9 @@
 
       <!-- Lista de arreglos (alto fijo de una página en tableta y computador) -->
       <div #historyList class="history-list" [style.min-height.px]="historyMinHeight() || null">
+        @for (local of historyPending(); track local.key) {
+          <app-local-repair-card [repair]="local" />
+        }
         @if (historyLoading()) {
           <p class="empty-state" role="status">Cargando historial…</p>
         } @else if (historyError()) {
@@ -332,7 +338,7 @@
             }
           </div>
         } @empty {
-          <p class="empty-state">No hay arreglos que coincidan con los filtros.</p>
+          @if (!historyPending().length) { <p class="empty-state">No hay arreglos que coincidan con los filtros.</p> }
         }
         }
       </div>

@@ -9,6 +9,7 @@ import { DEFAULT_PAYMENT_METHOD, Repair } from '../../core/models/repair.model';
 import { ClientService } from '../../core/services/client.service';
 import { ConfirmService } from '../../core/services/confirm.service';
 import { PaymentService } from '../../core/services/payment.service';
+import { OfflineService } from '../../core/offline/offline.service';
 import { RepairService } from '../../core/services/repair.service';
 import { ToastService } from '../../core/services/toast.service';
 import { ClientDetail } from './client-detail';
@@ -50,6 +51,7 @@ describe('Historial de arreglos: pagos posteriores a la entrega', () => {
       { provide: HttpClient, useValue: { get } },
       { provide: AuthService, useValue: { canManage: (x: string) => x === 'arreglos' && mayManage, canView: (x: string) => x === 'pedidos' && options.orders } },
       { provide: ClientService, useValue: { fetchById: async () => ({ id: 2, name: 'Cliente ficticio' }) } },
+      { provide: OfflineService, useValue: {pendingRepairs: signal([]), repairSync:signal(0)} },
       { provide: RepairService, useValue: { consultarPagina, cambios } },
       { provide: PaymentService, useValue: { create, getByRepair: async () => [] } },
       { provide: ConfirmService, useValue: { ask } },

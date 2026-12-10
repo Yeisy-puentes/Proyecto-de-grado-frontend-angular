@@ -1,6 +1,6 @@
 export type Pending = {
   key: string; owner: string; path: string; title: string; created: string;
-  body: Record<string, unknown>; issue?: string;
+  body: Record<string, unknown>; issue?: string; label?: string;
 };
 type Snapshot = { key: string; owner: string; at: number; body: unknown };
 let db: Promise<IDBDatabase> | undefined;

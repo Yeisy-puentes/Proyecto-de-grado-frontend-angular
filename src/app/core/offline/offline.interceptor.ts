@@ -5,7 +5,7 @@ import { environment } from '../../../environments/environment';
 import { cacheSnapshot, completeOperation, getSnapshot, getSnapshots, markIssue, queueOperation } from './offline-db';
 import { cacheAge, canReadOffline, offlineEnabled, offlineWrite, pendingMessage } from './offline-policy';
 import { clientsFromSnapshots } from './offline-clients';
-import { OfflineService, replay } from './offline.service';
+import { localRepairLabel, OfflineService, replay } from './offline.service';
 import { AuthService } from '../auth/auth.service';
 
 export const offlineInterceptor:HttpInterceptorFn=(req,next)=>{
@@ -50,7 +50,7 @@ export const offlineInterceptor:HttpInterceptorFn=(req,next)=>{
     if(path.endsWith('/movimientos'))body['fecha_pago_local']=new Date(Date.now()-18000000).toISOString().slice(0,10);
     const key=owner+':'+body['operacion'];
     if(!sameSession())throw new HttpErrorResponse({status:401,error:{error:'La sesión cambió. Vuelve a iniciar sesión.'}});
-    await queueOperation({owner,key,path,body,created,title}).catch(()=>{
+    await queueOperation({owner,key,path,body,created,title,label:req.context.get(localRepairLabel)||undefined}).catch(()=>{
       throw new HttpErrorResponse({status:507,error:{error:'No se pudo guardar en este equipo. El movimiento no se envió.'}});
     });
     const queued=()=>{

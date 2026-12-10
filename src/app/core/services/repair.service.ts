@@ -1,6 +1,7 @@
 import { Pagina } from '../models/paginacion.model';
 import { AuthService } from '../auth/auth.service';
-import { HttpClient } from '@angular/common/http';
+import { localRepairLabel } from '../offline/offline.service';
+import { HttpClient, HttpContext } from '@angular/common/http';
 import { Injectable, inject, signal } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 import { environment } from '../../../environments/environment';
@@ -64,7 +65,7 @@ export class RepairService {
   }
 
   /** Crea el arreglo; si trae abono, el backend guarda los dos en una sola transacción. */
-  async create(data: RepairFormData, initialPayment: { amount: number; method: PaymentMethod } | null = null): Promise<Repair> {
+  async create(data: RepairFormData, initialPayment: { amount: number; method: PaymentMethod } | null = null, clientName = ''): Promise<Repair> {
     const body: ApiArregloInput = await this.toApi(data);
     if (initialPayment) {
       body.abono_inicial = {
@@ -72,7 +73,7 @@ export class RepairService {
         id_tipo_pago: await this.catalog.methodId(initialPayment.method),
       };
     }
-    const repair = mapRepair(await firstValueFrom(this.http.post<ApiArreglo>(this.url, body)));
+    const repair = mapRepair(await firstValueFrom(this.http.post<ApiArreglo>(this.url, body, {context:new HttpContext().set(localRepairLabel,clientName)})));
     this.upsert(repair);
     return repair;
   }

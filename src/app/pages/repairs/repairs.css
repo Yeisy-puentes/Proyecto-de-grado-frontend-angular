@@ -466,3 +466,7 @@
     border: 1px solid var(--color-slate-200);
   }
 }
+
+.repair-row.repair-row--local{background:#fffaf0;cursor:default}
+.repair-row--local .cell-description{overflow-wrap:anywhere}
+.repair-row--local .cell-status small{display:block}

@@ -75,7 +75,7 @@ export class NewRepairModal {
         deliveryDate: f.deliveryDate,
         deliveryTime: f.deliveryTime,
         cost: Number(f.cost) || 0,
-      }, abono);
+      }, abono, this.client().name);
       if (abono) await this.paymentService.syncRepair(repair.id);
       this.toast.success(`Arreglo ${repair.code} registrado.`);
       this.created.emit(repair);

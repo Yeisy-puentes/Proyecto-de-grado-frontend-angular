@@ -1,3 +1,5 @@
+import { OfflineService } from '../../core/offline/offline.service';
+import { normalizeLocalRepair } from '../../core/offline/local-repairs';
 import { isOfflinePending, pendingMessage } from '../../core/offline/offline-policy';
 import { preferenciaTamanoPagina } from '../../core/utils/tamano-pagina';
 import { Paginacion } from '../../core/models/paginacion.model';
@@ -150,6 +152,12 @@ export class Repairs implements OnDestroy {
   protected readonly pageSize = this.preferenciaPagina.tamano;
   protected readonly fillHeight = signal(0);
   protected readonly pagedRepairs = signal<Repair[]>([]);
+  private readonly offline=inject(OfflineService);
+  protected readonly pendingRepairs=computed(()=>{
+    if(this.page()!==1||!['all','pendiente'].includes(this.statusFilter()))return [];
+    const term=normalizeLocalRepair(this.search()), date=this.searchDateKey();
+    return this.offline.pendingRepairs().filter(r=>date?r.deliveryDate===date:normalizeLocalRepair(r.clientName+' '+r.description).includes(term));
+  });
   protected readonly paginacion = signal<Paginacion|null>(null);
   protected readonly conteos = signal<Record<string,number>>({});
   private readonly clienteDetalle = signal<Client|null>(null);
@@ -158,6 +166,7 @@ export class Repairs implements OnDestroy {
     effect(onCleanup=>{
       const term=this.search().trim(), estado=this.statusFilter(), pagina=this.page(), porPagina=this.pageSize();
       this.repairService.cambios();
+      this.offline.repairSync();
       const fecha=fechaBusqueda(term);
       this.loading.set(true);
       let vigente=true;
@@ -558,7 +567,7 @@ export class Repairs implements OnDestroy {
       } else {
         // El arreglo y su abono se guardan juntos en el backend (si uno falla, no se guarda ninguno).
         const abono = initialPayment > 0 && this.form.paymentMethod ? { amount: initialPayment, method: this.form.paymentMethod } : null;
-        const repair = await this.repairService.create(data, abono);
+        const repair = await this.repairService.create(data, abono, this.selectedClient()?.name);
         if (abono) await this.paymentService.syncRepair(repair.id);
         this.toast.success(`Arreglo ${repair.code} registrado.`);
       }

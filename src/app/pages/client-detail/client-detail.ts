@@ -31,6 +31,8 @@ import { Pagination } from '../../shared/components/pagination/pagination';
 import { PaymentEditModal } from '../../shared/components/payment-edit-modal/payment-edit-modal';
 import { PaymentMethodSelector } from '../../shared/components/payment-method-selector/payment-method-selector';
 import { StatusBadge } from '../../shared/components/status-badge/status-badge';
+import { OfflineService } from '../../core/offline/offline.service';
+import { LocalRepairCard } from '../../shared/components/local-repair-card';
 import { CopCurrencyPipe } from '../../shared/pipes/cop-currency.pipe';
 import { Time12Pipe } from '../../shared/pipes/time12.pipe';
 
@@ -43,7 +45,7 @@ type PedidosActivosResponse = { pedidos: PedidoActivo[]; total: number; pagina: 
 
 @Component({
   selector: 'app-client-detail',
-  imports: [EditarPrecio, DateHolidaysDirective, HistorialCompras, RepairPaymentPanel, BajaTrabajo, RouterLink, DatePipe, CopCurrencyPipe, Time12Pipe, StatusBadge, PaymentMethodSelector, PaymentEditModal, ClientFormModal, NewRepairModal, Pagination],
+  imports: [LocalRepairCard, EditarPrecio, DateHolidaysDirective, HistorialCompras, RepairPaymentPanel, BajaTrabajo, RouterLink, DatePipe, CopCurrencyPipe, Time12Pipe, StatusBadge, PaymentMethodSelector, PaymentEditModal, ClientFormModal, NewRepairModal, Pagination],
   templateUrl: './client-detail.html',
   styleUrl: './client-detail.css',
 })
@@ -67,6 +69,15 @@ export class ClientDetail implements OnInit {
   readonly id = input.required<string>();
   /** ?arreglo=ID (viene de "Entregar" en Arreglos): ese arreglo se abre al cargar. */
   readonly arreglo = input<string>();
+  private readonly offline=inject(OfflineService);
+  protected readonly pendingRepairs=computed(()=>this.offline.pendingRepairs().filter(r=>r.clientId===Number(this.id())));
+  protected readonly historyPending=computed(()=>{
+    if(this.historyPage()!==1||this.exacto()!==null||!['all','pendiente'].includes(this.statusFilter()))return [];
+    if(this.searchId().trim())return []; // El filtro de historial busca el número oficial.
+    const desde=this.dateFrom(),hasta=this.dateTo();
+    return this.pendingRepairs().filter(r=>(!desde||r.receivedDate>=desde)&&(!hasta||r.receivedDate<=hasta)
+      &&(!this.conSaldo()||r.amount>r.deposit));
+  });
   readonly venta = input<string>();
   readonly saldo = input<string>();
   protected readonly compras = viewChild<HistorialCompras>('comprasCliente');
@@ -284,12 +295,14 @@ export class ClientDetail implements OnInit {
     effect(() => {
       const cliente = this.client();
       this.repairService.cambios();
+      this.offline.repairSync();
       if (!cliente) return;
       void this.cargarResumen(String(cliente.id));
     });
     effect(() => {
       const cliente = this.client();
       this.repairService.cambios();
+      this.offline.repairSync();
       if (!cliente) return;
       // El método lee la página actual, pero cambiar de página nunca vuelve a cargar el resumen.
       untracked(() => void this.cargarArreglosActivos());
@@ -298,6 +311,7 @@ export class ClientDetail implements OnInit {
       const cliente = this.client();
       const abierta = this.historialArreglosAbierto();
       this.repairService.cambios();
+      this.offline.repairSync();
       this.reintento();
       if (!cliente || !abierta) return;
       const desde = this.dateFrom(), hasta = this.dateTo(), exacto = this.exacto();

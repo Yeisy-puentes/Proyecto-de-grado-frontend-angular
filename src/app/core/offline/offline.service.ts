@@ -4,8 +4,10 @@ import { firstValueFrom } from 'rxjs';
 import { environment } from '../../../environments/environment';
 import { AuthService } from '../auth/auth.service';
 import { allPending, clearSnapshots, completeOperation, markIssue, Pending } from './offline-db';
+import { localRepairs } from './local-repairs';
 import { offlineEnabled, setOfflineEnabled } from './offline-policy';
 
+export const localRepairLabel = new HttpContextToken<string>(()=>'');
 export const replay = new HttpContextToken(()=>false);
 @Injectable({providedIn:'root'})
 export class OfflineService {
@@ -19,6 +21,8 @@ export class OfflineService {
   readonly enabled=computed(()=>{this.preference();const id=this.owner();return !!id && offlineEnabled(id);});
   private readonly rows=signal<Pending[]>([]);
   readonly pending=computed(()=>this.rows().filter(row=>row.owner===this.owner()));
+  readonly pendingRepairs=computed(()=>localRepairs(this.pending()));
+  readonly repairSync=signal(0);
   readonly busy=signal(false);
   readonly connected=signal(true);
   readonly message=signal('');
@@ -57,6 +61,7 @@ export class OfflineService {
         try {
           await firstValueFrom(this.http.post(environment.apiUrl+row.path,row.body,{context:new HttpContext().set(replay,true)}));
           await completeOperation(row.key);
+          if (row.path==='/arreglos'||row.path==='/pagos') this.repairSync.update(n=>n+1);
         } catch(e) {
           if(e instanceof HttpErrorResponse && [400,403,404,409,410,422].includes(e.status)){
             await markIssue(row.key, typeof e.error?.error==='string'?e.error.error:'El servidor rechazó el registro.');

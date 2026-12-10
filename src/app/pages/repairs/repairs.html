@@ -84,6 +84,24 @@
           </tr>
         </thead>
         <tbody #rowsBody>
+          @for (local of pendingRepairs(); track local.key) {
+            <tr class="repair-row repair-row--local" data-testid="arreglo-local">
+              <td class="cell-ref"><div class="u-font-bold u-text-navy">Nuevo arreglo</div>
+                @if(local.clientName){<div class="cell-client">{{local.clientName}}</div>}
+              </td>
+              <td class="cell-description">{{local.description}}</td>
+              <td class="cell-delivery">
+                @if(local.deliveryDate){<div class="cell-date">{{fromDateKey(local.deliveryDate) | date:'d MMM, y'}}</div>}
+                @if(local.deliveryTime){<div class="cell-time">{{local.deliveryTime | time12}}</div>}
+              </td>
+              <td class="cell-status">
+                <span class="local-repair-chip" [class.local-repair-chip--issue]="local.issue">{{local.issue?'Requiere revisión':'Pendiente de sincronizar'}}</span>
+                @if(local.issue){<small class="u-text-muted">{{local.issue}}</small>}
+              </td>
+              <td class="cell-pay"><div>{{local.amount | cop}}</div>@if(local.deposit>0){<small>Abono local: {{local.deposit | cop}}</small>}</td>
+              <td class="cell-actions"></td>
+            </tr>
+          }
           @for (repair of pagedRepairs(); track repair.id) {
             @let alert = deliveryAlert(repair);
             <tr
@@ -173,12 +191,14 @@
               </td>
             </tr>
           } @empty {
+            @if (!pendingRepairs().length) {
             <tr>
               <!-- Sin resultados: el relleno se reparte arriba y abajo para centrar el mensaje -->
               <td colspan="6" class="empty-row" [style.padding-block]="'calc(var(--space-8) + ' + fillHeight() / 2 + 'px)'">
                 {{ loading() ? 'Cargando arreglos...' : 'No se encontraron arreglos con los filtros actuales.' }}
               </td>
             </tr>
+            }
           }
           @if (fillHeight() > 0 && pagedRepairs().length) {
             <tr class="fill-row" aria-hidden="true"><td colspan="6" [style.height.px]="fillHeight()"></td></tr>
