@@ -561,7 +561,7 @@
           <div class="u-col-span-2 form-row form-row--2">
             <div class="field">
               <label for="repair-delivery-date">Fecha de Entrega Estimada @if (!editing()) { <span aria-hidden="true">*</span> }</label>
-              <input type="date" appFestivos id="repair-delivery-date" name="deliveryDate" class="input" [min]="editing()?.receivedDate || null" [required]="!editing()" [(ngModel)]="form.deliveryDate" #deliveryDateCtrl="ngModel" />
+              <input type="date" appFestivos id="repair-delivery-date" name="deliveryDate" class="input" [attr.min]="editing()?.receivedDate || null" [required]="!editing()" [(ngModel)]="form.deliveryDate" #deliveryDateCtrl="ngModel" />
             <app-field-error [control]="deliveryDateCtrl" [form]="f" />
             </div>
             <div class="field">
