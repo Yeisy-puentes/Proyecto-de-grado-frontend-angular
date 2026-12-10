@@ -31,7 +31,7 @@
         <div class="u-flex u-items-center u-gap-4 u-mb-4">
           <div class="client-avatar" aria-hidden="true">{{ inicialesCliente(client.name) }}</div>
           <div>
-            <h3 class="u-font-bold u-text-dark">{{ client.name }} @if(client.operacionLocal){ <app-sync-indicator [issue]="client.revisionLocal" /> }</h3>
+            <h3 class="u-font-bold u-text-dark">{{ client.name }} @if(client.operacionLocal || client.syncLocal){ <app-sync-indicator [issue]="client.revisionLocal" /> }</h3>
           </div>
         </div>
         <div class="u-stack-3 u-text-sm client-info">

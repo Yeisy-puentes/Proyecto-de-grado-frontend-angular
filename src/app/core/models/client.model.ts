@@ -10,6 +10,7 @@ export interface Client {
   modifiedAt?: number;
   operacionLocal?: string;
   revisionLocal?: string;
+  syncLocal?: boolean;
 }
 
 /** Datos del formulario de cliente (sin id, lo asigna el backend). */

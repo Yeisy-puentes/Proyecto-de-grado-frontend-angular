@@ -236,7 +236,7 @@ export class ClientDetail implements OnInit {
     const client = this.client();
     if (!client) return;
     try {
-      this.client.set(client.operacionLocal ? await this.clientService.updateLocal(client.operacionLocal,data) : await this.clientService.update(client.id, data));
+      this.client.set(client.operacionLocal ? await this.clientService.updateLocal(client.operacionLocal,data) : await this.clientService.update(client, data));
       this.editOpen.set(false);
       this.toast.success('Cliente actualizado.');
     } catch (err) {

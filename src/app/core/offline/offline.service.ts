@@ -38,6 +38,8 @@ export class OfflineService {
   }
   readonly repairSync=signal(0);
   readonly clientSync=signal(0);
+  readonly measureSync=signal(0);
+  readonly saleSync=signal(0);
   clientIdForOperation(op:string){const owner=this.owner();return owner?syncedClientId(owner,op):Promise.resolve(undefined);}
   async editClientOperation(op:string,fields:Record<string,unknown>){
     const owner=this.owner();
@@ -149,14 +151,16 @@ export class OfflineService {
         try {
           const sending=row.path==='/clientes'?await markClientUpload(row.key):row;
           if(!sending)break;
-          const result=await firstValueFrom(this.http.post<{id_cliente?:number}>(environment.apiUrl+row.path,sending.body,{context:new HttpContext().set(replay,true)}));
+          const result=await firstValueFrom(this.http.request<{id_cliente?:number}>(sending.method??'POST',environment.apiUrl+row.path,{body:sending.body,context:new HttpContext().set(replay,true)}));
           if(row.path==='/clientes'){
             if(!Number.isSafeInteger(result?.id_cliente)||result.id_cliente!<1)throw new Error('Falta la referencia del cliente.');
             await completeClient(row,result.id_cliente!);
           }else await completeOperation(row.key);
           synced=true;
           if (row.path.endsWith('/movimientos')||row.path.startsWith('/ventas-productos/clientes/')) this.orderSync.update(n=>n+1);
-          if (row.path==='/clientes') this.clientSync.update(n=>n+1);
+          if (row.path==='/clientes'||row.path.startsWith('/clientes/')) this.clientSync.update(n=>n+1);
+          if (row.path.startsWith('/medidas-clientes/')) this.measureSync.update(n=>n+1);
+          if (row.path.startsWith('/ventas-productos/clientes/')) this.saleSync.update(n=>n+1);
           if (row.path==='/arreglos'||row.path==='/pagos') this.repairSync.update(n=>n+1);
         } catch(e) {
           if(e instanceof HttpErrorResponse && [400,403,404,409,410,422].includes(e.status)){

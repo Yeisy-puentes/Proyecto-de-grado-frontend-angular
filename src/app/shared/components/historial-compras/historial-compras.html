@@ -186,10 +186,10 @@
    }
   </section>
  }
- @for(d of listado()?.documentos || [];track d.id){
+ @for(d of documentosVisibles();track d.id){
   @let totales = resumenDocumento(d);
   <article class="item stack">
-   <div class="head"><div><h4 class="u-font-bold">{{nombreDocumento(d.tipo)}} {{d.numero}}</h4><p class="u-text-sm u-text-muted">{{d.fecha|date:'mediumDate':'+0000'}}</p></div><strong>{{(totales.total|currency:'COP':'$':'1.0-2') || 'Total por verificar'}}</strong></div>
+   <div class="head"><div><h4 class="u-font-bold">{{nombreDocumento(d.tipo)}} {{d.numero}} @if(d.local){ <app-sync-indicator [issue]="d.issue" /> }</h4><p class="u-text-sm u-text-muted">{{d.fecha|date:'mediumDate':'+0000'}}</p></div><strong>{{(totales.total|currency:'COP':'$':'1.0-2') || 'Total por verificar'}}</strong></div>
    @if(totales.pagado!==null){
     <div class="venta-cobro-historial u-text-sm"><span>Pagado: <strong>{{totales.pagado | currency:'COP':'$':'1.0-2'}}</strong></span><span>Saldo: <strong>{{(totales.saldo | currency:'COP':'$':'1.0-2') ?? 'Por verificar'}}</strong></span></div>
    }
@@ -198,10 +198,10 @@
    @for(p of d.lineas;track p.id){
     <div class="line"><div><strong>{{p.producto || 'Producto sin nombre'}}</strong><p class="u-text-sm u-text-muted">{{p.cantidad ?? '—'}} un. · {{p.talla || 'Sin talla'}} · {{p.estado || 'Sin estado'}}</p>
      @if(p.precio_unitario!==null){<p class="u-text-sm u-text-muted">Unitario {{p.precio_unitario | currency:'COP':'$':'1.0-2'}} @if(+(p.descuento || 0)>0){ · Descuento {{p.descuento | currency:'COP':'$':'1.0-2'}} }</p>}
-     @if(p.medida){<p class="u-text-sm"><a [routerLink]="['/clientes',cliente(),'medidas']">Medidas #{{p.medida}}</a> · Prevista {{p.prevista|date:'mediumDate':'+0000'}}</p>}
+     @if(p.medida){<p class="u-text-sm"><a [routerLink]="['/clientes',cliente(),'medidas']">Medidas@if(!p.medida.startsWith('local-')){ #{{p.medida}} }</a> · Prevista {{p.prevista|date:'mediumDate':'+0000'}}</p>}
      @if(p.observaciones && (p.medida || p.modalidad==='a_medida')){<p class="confeccion-nota u-text-sm"><strong>Observaciones de confección:</strong> {{p.observaciones}}</p>}</div>
      <div class="actions">
-      <a class="btn btn--outline btn--sm" [routerLink]="['/clientes',cliente(),'pedidos']" [queryParams]="{pedido:p.id}">Ver pedido y pagos</a>
+      @if(!d.local){<a class="btn btn--outline btn--sm" [routerLink]="['/clientes',cliente(),'pedidos']" [queryParams]="{pedido:p.id}">Ver pedido y pagos</a>}
       @if(saldoPorPedido().get(p.id);as saldo){ @if(puedeCobrar(saldo)){
        <button type="button" class="btn btn--primary btn--sm" (click)="seleccionarCobro(saldo)">Registrar pago</button>
       } }

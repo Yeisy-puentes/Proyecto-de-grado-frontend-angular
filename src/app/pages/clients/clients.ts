@@ -95,7 +95,7 @@ export class Clients  {
     if (!client) return;
     try {
       if(client.operacionLocal)await this.clientService.updateLocal(client.operacionLocal,data);
-      else await this.clientService.update(client.id, data);
+      else await this.clientService.update(client, data);
       this.editingClient.set(null);
       this.recarga.update(n=>n+1);
       this.page.set(1);

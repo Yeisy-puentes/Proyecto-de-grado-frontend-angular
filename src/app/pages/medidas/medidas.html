@@ -63,6 +63,7 @@
       <article class="card card--bordered toma">
         <header class="toma-encabezado">
           <h4 class="u-text-navy u-font-bold">{{ (m.fecha | date:'longDate':'+0000') || 'Fecha no registrada' }}</h4>
+          @if (m.local) { <app-sync-indicator [issue]="m.issue" /> }
           @if (primera && m.fecha) { <span class="etiqueta">Más reciente</span> }
         </header>
         <div class="card-pad-sm u-stack-4">

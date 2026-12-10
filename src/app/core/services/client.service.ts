@@ -1,3 +1,4 @@
+import { isOfflinePending } from '../offline/offline-policy';
 import type { Pending } from '../offline/offline-db';
 import { OfflineService } from '../offline/offline.service';
 import { Pagina } from '../models/paginacion.model';
@@ -31,7 +32,7 @@ export class ClientService {
 
   async consultarPagina(params: Record<string,string|number>): Promise<Pagina<Client>> {
     const r = await firstValueFrom(this.http.get<Pagina<ApiCliente>>(this.url,{params}));
-    return {...r,items:r.items.map(mapClient)};
+    return {...r,items:r.items.map(row=>this.withEdit(mapClient(row)))};
   }
 
   getById(id: number): Client | undefined {
@@ -61,8 +62,14 @@ export class ClientService {
     return this.localClient(await this.offline.editClientOperation(op,{...toApiClient(data)}));
   }
 
+  private withEdit(client:Client): Client {
+    const edit=this.offline.pending().filter(row=>row.method==='PUT'&&row.path==='/clientes/'+client.id).at(-1);
+    return edit ? {...mapClient({...edit.body,id_cliente:client.id} as unknown as ApiCliente),
+      syncLocal:true,revisionLocal:edit.issue,modifiedAt:client.modifiedAt} : client;
+  }
+
   async fetchById(id: number): Promise<Client> {
-    return mapClient(await firstValueFrom(this.http.get<ApiCliente>(`${this.url}/${id}`)));
+    return this.withEdit(mapClient(await firstValueFrom(this.http.get<ApiCliente>(this.url+'/'+id))));
   }
 
   /** Autocompletar por cédula, teléfono o nombre (mínimo 2 caracteres). */
@@ -85,10 +92,16 @@ export class ClientService {
     return created;
   }
 
-  async update(id: number, data: ClientFormData): Promise<Client> {
-    const updated = mapClient(
-      await firstValueFrom(this.http.put<ApiCliente>(`${this.url}/${id}`, toApiClient(data))),
-    );
+  async update(client:Client, data:ClientFormData): Promise<Client> {
+    const id=client.id, fields=toApiClient(data);
+    let updated:Client;
+    try{
+      updated=mapClient(await firstValueFrom(this.http.put<ApiCliente>(this.url+'/'+id,{...fields,base:toApiClient(client)})));
+    }catch(e){
+      if(!isOfflinePending(e))throw e;
+      await this.offline.refresh();
+      updated=this.withEdit(client);
+    }
     this.clientsState.update((list) => list.map((c) => (c.id === id ? updated : c)));
     return updated;
   }

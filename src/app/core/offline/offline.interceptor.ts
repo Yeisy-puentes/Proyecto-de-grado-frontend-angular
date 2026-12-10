@@ -46,8 +46,8 @@ export const offlineInterceptor:HttpInterceptorFn=(req,next)=>{
       }
     })()));
   }
-  const title=req.method==='POST'&&req.body!==null&&typeof req.body==='object' ? offlineWrite(path,req.body as Record<string,unknown>) : null;
-  if(!title||path==='/clientes'&&!auth.canManage('clientes'))return next(req);
+  const title=req.body!==null&&typeof req.body==='object' ? offlineWrite(path,req.body as Record<string,unknown>,req.method) : null;
+  if(!title||(path==='/clientes'||path.startsWith('/clientes/')||path.startsWith('/medidas-clientes/'))&&!auth.canManage('clientes'))return next(req);
   const queue=inject(OfflineService);
   return defer(()=>from((async()=>{
     const body=JSON.parse(JSON.stringify(req.body)) as Record<string,unknown>;
@@ -61,7 +61,7 @@ export const offlineInterceptor:HttpInterceptorFn=(req,next)=>{
     }
     const key=owner+':'+body['operacion'];
     if(!sameSession())throw new HttpErrorResponse({status:401,error:{error:'La sesión cambió. Vuelve a iniciar sesión.'}});
-    const stored=await queueOperation({owner,key,path,body,created,title,label:req.context.get(localRepairLabel)||undefined,repairStatus:req.context.get(localRepairStatus)}).catch(e=>{
+    const stored=await queueOperation({owner,key,path,body,created,title,method:req.method,label:req.context.get(localRepairLabel)||undefined,repairStatus:req.context.get(localRepairStatus)}).catch(e=>{
       if(e instanceof QueuedClientConflict)throw new HttpErrorResponse({status:409,error:{error:e.message}});
       throw new HttpErrorResponse({status:507,error:{error:'No se pudo guardar en este equipo. El movimiento no se envió.'}});
     });
@@ -69,11 +69,11 @@ export const offlineInterceptor:HttpInterceptorFn=(req,next)=>{
       void queue.refresh().catch(()=>{});
       return new HttpErrorResponse({status:202,error:{codigo:'PENDIENTE_LOCAL',error:pendingMessage,operacion:stored.body['operacion']}});
     };
-    if(path==='/arreglos'&&body['cliente_operacion']){
+    if(path==='/arreglos'&&body['cliente_operacion']||/^\/(?:medidas-clientes|ventas-productos\/clientes)\/local-/.test(path)||path.startsWith('/ventas-productos/clientes/')&&Array.isArray(body['lineas'])&&body['lineas'].some(l=>typeof l?.medida==='string'&&l.medida.startsWith('local-'))){
       if(navigator.onLine)void queue.sync();
       throw queued();
     }
-    if(stored.key!==key||!navigator.onLine||!sameSession())throw queued();
+    if(stored.key!==key||!navigator.onLine||!sameSession()||req.method==='PUT'&&!queue.online())throw queued();
     try{
       const sending=path==='/clientes'?await markClientUpload(key):stored;
       if(!sending)throw queued();

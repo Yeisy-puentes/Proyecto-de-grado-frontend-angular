@@ -14,11 +14,14 @@ export function canReadOffline(path: string): boolean {
   if (/^\/(clientes|arreglos)(?:\?|$)/.test(path) && !/[?&](buscar|pagina|id_cliente|fecha_entrega)=/.test(path)) return false;
   return /^\/(?:agenda-entregas|dashboard-entregas(?:\/(?:resumen|detalle))?|recordatorios|estados|tipos-pago|clientes(?:\/\d+)?|arreglos(?:\/-?\d+)?|pedidos-productos(?:\/(?:catalogo|clientes\/\d+))?|catalogo-productos(?:\/\d+\/inventario)?|medidas-clientes\/\d+|ventas-productos\/(?:catalogo|clientes\/\d+))(?:\?|$)/.test(path);
 }
-export function offlineWrite(path: string, body: Record<string,unknown>): string | null {
+export function offlineWrite(path: string, body: Record<string,unknown>, method='POST'): string | null {
+  if(method==='PUT')return /^\/clientes\/[1-9]\d{0,9}$/.test(path)&&body['base'] ? 'Editar cliente' : null;
+  if(method!=='POST')return null;
   if (path === '/clientes') return 'Nuevo cliente';
+  if (/^\/medidas-clientes\/(?:[1-9]\d{0,9}|local-[0-9a-f]{32})$/.test(path)) return 'Nueva toma de medidas';
   if (path === '/arreglos') return 'Nuevo arreglo';
   if (path === '/pagos') return 'Abono de arreglo';
-  if (/^\/ventas-productos\/clientes\/\d+$/.test(path)) return 'Nueva venta';
+  if (/^\/ventas-productos\/clientes\/(?:\d+|local-[0-9a-f]{32})$/.test(path)) return 'Nueva venta';
   if (/^\/pedidos-productos\/clientes\/\d+\/\d+\/movimientos$/.test(path)) {
     const names:Record<string,string>={abono:'Abono de pedido',confeccion:'Pedido en confección',listo:'Pedido listo',entrega:'Entrega de pedido'};
     const action=body['accion'];
