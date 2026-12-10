@@ -174,7 +174,7 @@ export class OfflineService {
       if(rows.some(row=>row.path==='/arreglos'&&!row.repairStatus))void this.catalog.ensureLoaded().catch(()=>{});
     }
   }
-  async toggle() {
+  async toggle(contrasena?:string) {
     const owner=this.owner();
     if(!owner||!this.connected())return;
     try {
@@ -186,6 +186,7 @@ export class OfflineService {
       }
       else {
         if(!await this.auth.refreshAccess() || owner!==this.owner())return;
+        await this.auth.enrollOffline(contrasena??'');
         const persistent=await navigator.storage?.persist?.();
         setOfflineEnabled(owner,true);
         await Promise.allSettled(['estados','tipos-pago'].map(resource=>firstValueFrom(this.http.get(environment.apiUrl+'/'+resource))));
@@ -193,7 +194,10 @@ export class OfflineService {
       }
       this.preference.update(n=>n+1);
       if(this.enabled())await this.prepare(true);
-    } catch {this.message.set('No se pudo cambiar la configuración local.');}
+    } catch (error) {
+      const message=error instanceof HttpErrorResponse?error.error?.error:error instanceof Error?error.message:null;
+      this.message.set(typeof message==='string'?message:'No se pudo cambiar la configuración local.');
+    }
   }
   async sync() {
     const owner=this.owner();

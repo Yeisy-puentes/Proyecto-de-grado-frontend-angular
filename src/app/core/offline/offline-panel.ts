@@ -15,6 +15,13 @@ import { cantidadReservaValida, minimoReserva, maximoReserva } from './reserva-p
         <div><dt>Al activar</dt><dd>Interfajas guarda en este equipo una copia de los datos que puedes consultar. Los cambios compatibles se guardan aquí y se sincronizan cuando vuelve la conexión.</dd></div>
         <div><dt>Al desactivar</dt><dd>Se elimina tu copia de trabajo de este navegador. Los datos del servidor no cambian. Primero debes sincronizar o resolver los movimientos pendientes.</dd></div>
       </dl>
+      @if(!state.enabled()){
+        <div class="u-stack-2">
+          <label for="offline-confirm-password" class="u-font-semibold">Contraseña de Interfajas</label>
+          <input #confirmation class="input" id="offline-confirm-password" type="password" autocomplete="current-password"
+            (input)="password=confirmation.value" [value]="password" />
+        </div>
+      }
       <div class="u-flex u-flex-wrap u-gap-3 u-items-center">
         <button type="button" class="btn" [class.btn--primary]="!state.enabled()" [class.btn--outline]="state.enabled()"
           [disabled]="changing() || state.busy() || state.preparing() || !state.online()" (click)="toggle()">
@@ -84,6 +91,7 @@ import { cantidadReservaValida, minimoReserva, maximoReserva } from './reserva-p
 export class OfflinePanel {
   protected readonly state=inject(OfflineService);
   protected readonly changing=signal(false);
+  protected password='';
   protected readonly minimo=minimoReserva;
   protected readonly maximo=maximoReserva;
   protected readonly guardandoReserva=signal(false);
@@ -113,7 +121,9 @@ export class OfflinePanel {
         });
         if(!aprobado||!this.state.online()||this.state.enabled())return;
       }
-      await this.state.toggle();
+      const confirmation=this.password;
+      this.password='';
+      await this.state.toggle(confirmation);
     }finally{this.changing.set(false);}
   }
   protected date(iso:string|number){return new Date(iso).toLocaleString('es-CO',{timeZone:'America/Bogota',day:'numeric',month:'short',hour:'numeric',minute:'2-digit'});}

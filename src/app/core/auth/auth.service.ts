@@ -1,7 +1,8 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import { cacheAge, offlineEnabled } from '../offline/offline-policy';
 import { purgeOperational } from '../offline/operational-store';
-import { lockVaultSession } from '../offline/vault-session';
+import { currentVault,lockVaultSession } from '../offline/vault-session';
+import { accountUsesVault, recordVerifiedOfflineLogin, refreshOfflineGrant, unlockOfflineLogin, validLocalTime } from '../offline/offline-access';
 import { clearSnapshots } from '../offline/offline-db';
 import { inicialesCliente } from '../utils/iniciales-cliente';
 import { HttpClient } from '@angular/common/http';
@@ -26,22 +27,66 @@ export class AuthService {
   private readonly userState = signal<ApiUsuario | null>(this.readUser());
 
   readonly disponibleEnServidor=signal(true);
+  readonly offlineSession=signal<number|null>(null);
   readonly token = this.tokenState.asReadonly();
   readonly user = this.userState.asReadonly();
   readonly userInitial = computed(() => inicialesCliente(this.userState()?.nombre_completo ?? ''));
 
   async login(correo: string, contrasena: string): Promise<void> {
-    const res = await firstValueFrom(
-      this.http.post<ApiLoginResponse>(`${environment.apiUrl}/auth/login`, { correo, contrasena }),
-    );
+    let res:ApiLoginResponse;
+    try{
+      res=await firstValueFrom(this.http.post<ApiLoginResponse>(environment.apiUrl+'/auth/login',
+        {correo,contrasena},{timeout:7000}));
+    }catch(error){
+      if(!this.isBrowser||!(error instanceof HttpErrorResponse)||![0,502,503,504].includes(error.status))throw error;
+      const access=await unlockOfflineLogin(correo,contrasena);
+      this.setLocalSession(access.user,access.confirmedAt);
+      return;
+    }
     lockVaultSession();
+    if(this.isBrowser&&accountUsesVault(String(res.usuario.sub))&&offlineEnabled(String(res.usuario.sub))){
+      await recordVerifiedOfflineLogin(res.usuario,contrasena).catch(()=>lockVaultSession());
+    }
+    this.acceptOnlineLogin(res);
+  }
+
+  async enrollOffline(contrasena:string) {
+    const user=this.userState();
+    if(!this.isBrowser||!user||!this.token()||!contrasena)throw new Error('Ingresa tu contraseña de Interfajas.');
+    // The test server can offer this path only in the dedicated fixture environment.
+    await firstValueFrom(this.http.get(environment.apiUrl+'/sin-conexion/copia/cifrado',{timeout:7000}));
+    const res=await firstValueFrom(this.http.post<ApiLoginResponse>(environment.apiUrl+'/auth/login',
+      {correo:user.correo,contrasena},{timeout:7000}));
+    if(user.sub!==res.usuario.sub||user.sub!==this.userState()?.sub)throw new Error('La cuenta cambió.');
+    const device=currentVault(String(user.sub))?.identity.device;
+    await recordVerifiedOfflineLogin(res.usuario,contrasena,accountUsesVault(String(user.sub))?undefined:
+      (device??crypto.randomUUID().replaceAll('-','')));
+    this.acceptOnlineLogin(res);
+  }
+
+  private acceptOnlineLogin(res:ApiLoginResponse) {
+    this.offlineSession.set(null);
     this.disponibleEnServidor.set(true);
     this.tokenState.set(res.token);
     this.userState.set(res.usuario);
-    this.write(TOKEN_KEY, res.token);
-    this.write(USER_KEY, JSON.stringify(res.usuario));
-    this.write(VERIFIED_KEY, String(Date.now()));
+    this.write(TOKEN_KEY,res.token);
+    this.write(USER_KEY,JSON.stringify(res.usuario));
+    this.write(VERIFIED_KEY,String(Date.now()));
   }
+
+  private setLocalSession(user:ApiUsuario,confirmedAt:number){
+    this.remove(TOKEN_KEY);this.remove(USER_KEY);this.remove(VERIFIED_KEY);
+    this.tokenState.set(null);
+    this.userState.set(user);
+    this.offlineSession.set(confirmedAt);
+    this.disponibleEnServidor.set(false);
+  }
+
+  requiresVaultUnlock():boolean{
+    const user=this.userState();
+    return !!user&&accountUsesVault(String(user.sub))&&offlineEnabled(String(user.sub))&&!currentVault(String(user.sub));
+  }
+
 
   canView(screen: string): boolean {
     return this.level(screen, 'ver');
@@ -65,6 +110,7 @@ export class AuthService {
   }
 
   async refreshAccess(allowOffline = false): Promise<boolean> {
+    if(this.offlineSession()!==null)return allowOffline&&this.isAuthenticated();
     const current = this.tokenState();
     try {
       const user = await firstValueFrom(this.http.get<ApiUsuario>(environment.apiUrl + '/auth/me', {timeout:7000}));
@@ -73,6 +119,7 @@ export class AuthService {
       this.userState.set(user);
       this.write(USER_KEY, JSON.stringify(user));
       this.write(VERIFIED_KEY, String(Date.now()));
+      void refreshOfflineGrant(user).catch(()=>{});
       return true;
     } catch (error) {
       const missing=error instanceof HttpErrorResponse && [0,502,503,504].includes(error.status);
@@ -133,6 +180,7 @@ export class AuthService {
 
   logout(): void {
     lockVaultSession();
+    this.offlineSession.set(null);
     const user=this.userState();
     if(this.isBrowser && user){
       void clearSnapshots(String(user.sub)).catch(()=>{});
@@ -148,6 +196,9 @@ export class AuthService {
 
   /** Hay token y no ha expirado (se lee el campo `exp` del JWT). */
   isAuthenticated(): boolean {
+    const local=this.offlineSession();
+    if(local!==null)return !!this.userState()&&!!currentVault(String(this.userState()!.sub))&&validLocalTime(local);
+    if(this.requiresVaultUnlock())return false;
     const token = this.tokenState();
     if (!token) return false;
     try {

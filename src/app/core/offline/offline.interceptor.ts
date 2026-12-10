@@ -8,6 +8,7 @@ import { readOperationalCopy } from './operational-copy';
 import { loadOperational, permissionFingerprint } from './operational-store';
 import { clientsFromSnapshots } from './offline-clients';
 import { localRepairLabel, localRepairStatus, OfflineService, replay } from './offline.service';
+import { validLocalTime } from './offline-access';
 import { AuthService } from '../auth/auth.service';
 
 export const offlineInterceptor:HttpInterceptorFn=(req,next)=>{
@@ -16,6 +17,10 @@ export const offlineInterceptor:HttpInterceptorFn=(req,next)=>{
   const owner=id==null?'':String(id);
   if(!req.url.startsWith(environment.apiUrl+'/')||!owner||!auth.isAuthenticated()||!offlineEnabled(owner)||req.context.get(replay))return next(req);
   const path=req.urlWithParams.slice(environment.apiUrl.length);
+  const localOnly=auth.offlineSession()!==null;
+  if (path.startsWith('/auth/')) return next(req);
+  const noNetwork=()=>new HttpErrorResponse({status:0,error:{error:'Vuelve a iniciar sesión para conectarte al servidor.'}});
+  const request=()=>localOnly?Promise.reject(noNetwork()):firstValueFrom(next(req).pipe(filter(e=>e instanceof HttpResponse)));
   const token=auth.token();
   const sameSession=()=>token===auth.token()&&String(auth.user()?.sub)===owner&&offlineEnabled(owner);
   if(req.method==='GET'&&canReadOffline(path)){
@@ -24,7 +29,7 @@ export const offlineInterceptor:HttpInterceptorFn=(req,next)=>{
     const key=JSON.stringify([owner,authz,path]);
     return defer(()=>from((async()=>{
       try{
-        const response=await firstValueFrom(next(req).pipe(filter(e=>e instanceof HttpResponse)));
+        const response=await request();
         if(response instanceof HttpResponse && sameSession() && JSON.stringify(response.body)?.length<160000){
           await cacheSnapshot({key,owner,at:Date.now(),body:response.body}).catch(()=>{});
         }
@@ -32,7 +37,7 @@ export const offlineInterceptor:HttpInterceptorFn=(req,next)=>{
       }catch(e){
         if(!(e instanceof HttpErrorResponse)||![0,502,503,504].includes(e.status)||!sameSession())throw e;
         const copy=await loadOperational(owner,authz).catch(()=>undefined);
-        if(copy&&Date.now()-(copy.verifiedAt??copy.at)<cacheAge&&sameSession()){
+        if(copy&&(localOnly?validLocalTime(copy.verifiedAt??copy.at):Date.now()-(copy.verifiedAt??copy.at)<cacheAge)&&sameSession()){
           const result=readOperationalCopy(copy,path);
           if(result!==undefined)return new HttpResponse({body:result,url:req.url,status:200});
         }
