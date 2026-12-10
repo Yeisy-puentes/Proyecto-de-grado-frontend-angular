@@ -1,8 +1,10 @@
+import { protectedVault } from './vault-session';
+import { loadProtectedSnapshot, loadProtectedSnapshots, writeProtectedSnapshot, type Snapshot } from './protected-snapshots';
+
 export type Pending = {
   key: string; owner: string; path: string; title: string; created: string;
   body: Record<string, unknown>; method?: string; attempted?: boolean; issue?: string; label?: string; repairStatus?: string;
 };
-type Snapshot = { key: string; owner: string; at: number; body: unknown };
 let db: Promise<IDBDatabase> | undefined;
 function open(): Promise<IDBDatabase> {
   return db ??= new Promise<IDBDatabase>((resolve,reject) => {
@@ -33,6 +35,10 @@ export const allPending = (owner:string) => run<Pending[]>('pending','readonly',
 export class QueuedClientConflict extends Error {}
 const clientIdentity=(body:Pending['body'])=>[String(body['cedula']??'').trim(),String(body['correo']??'').trim().toLowerCase()];
 const clientFields=(body:Pending['body'])=>JSON.stringify(['nombre_completo','cedula','correo','telefono','direccion'].map(k=>body[k]??null));
+async function assertLegacyWrites(owner:string){
+  if(await protectedVault(owner))throw new Error('Esta versión aún no puede guardar cambios en la cola cifrada.');
+}
+
 export type TipoNumero = 'arreglo'|'pedido';
 export type NumeroReservado={numero:string;dispositivo:string;token:string};
 type SolicitudNumeros={tipo:TipoNumero;dispositivo:string;operacion:string;cantidad:number};
@@ -47,7 +53,9 @@ const esVenta=(path:string)=>/^\/ventas-productos\/clientes\/(?:[1-9]\d*|local-[
 export const tipoNumeracion=(path:string):TipoNumero|null=>path==='/arreglos'?'arreglo':esVenta(path)?'pedido':null;
 export class SinNumerosReservados extends Error {}
 
-export const solicitudNumeros=(owner:string,tipo:TipoNumero,minimo:number,objetivo:number)=>run<SolicitudNumeros|undefined>('clientLinks','readwrite',(s,set)=>{
+export const solicitudNumeros=async(owner:string,tipo:TipoNumero,minimo:number,objetivo:number)=>{
+  await assertLegacyWrites(owner);
+  return run<SolicitudNumeros|undefined>('clientLinks','readwrite',(s,set)=>{
   const key=keyReserva(owner,tipo),q=s.get(key);
   q.onsuccess=()=>{
     const actual:ReservaLocal=q.result??{key,owner,dispositivo:nuevoId(),disponibles:[]};
@@ -56,8 +64,10 @@ export const solicitudNumeros=(owner:string,tipo:TipoNumero,minimo:number,objeti
     const solicitud={tipo,dispositivo:actual.dispositivo,operacion:nuevoId(),cantidad:Math.max(minimo,objetivo)-actual.disponibles.length};
     s.put({...actual,solicitud});set(solicitud);
   };
-});
-export const guardarNumeros=(owner:string,pedido:SolicitudNumeros,reservas:NumeroReservado[])=>{
+  });
+};
+export const guardarNumeros=async(owner:string,pedido:SolicitudNumeros,reservas:NumeroReservado[])=>{
+  await assertLegacyWrites(owner);
   if(!Array.isArray(reservas)||reservas.length!==pedido.cantidad||new Set(reservas.map(n=>n?.numero)).size!==reservas.length||
      reservas.some(n=>!valido(n)||n.dispositivo!==pedido.dispositivo))throw new Error('No se pudieron verificar los números reservados.');
   return run<void>('clientLinks','readwrite',s=>{
@@ -73,7 +83,8 @@ function original(body:Pending['body']){
   const {reserva_numero:_reserva,registrado_local:_fecha,...resto}=body;
   return JSON.stringify({...resto,...(Array.isArray(resto['lineas'])?{lineas:resto['lineas'].map(({reserva_numero:_r,...l})=>l)}:{})});
 }
-export const queueOperation=(row:Pending,numerar=false)=>{
+export const queueOperation=async(row:Pending,numerar=false)=>{
+  await assertLegacyWrites(row.owner);
   const tipo=numerar?tipoNumeracion(row.path):null;
   return run<Pending|{clientConflict:true}|{sinNumeros:true}>(tipo?'clientLinks':'pending','readwrite',(store,set,tx)=>{
     const pending=tipo?tx.objectStore('pending'):store;
@@ -123,23 +134,35 @@ export const markIssue = (key:string,issue:string) => run<void>('pending','readw
   const q=s.get(key);q.onsuccess=()=>{if(q.result)s.put({...q.result,issue});};
 });
 export const completeOperation = (key:string) => run<void>('pending','readwrite',s=>{s.delete(key);});
-export const cacheSnapshot=(row:Snapshot)=>run<void>('snapshots','readwrite',s=>{
-  const q=s.index('owner').getAll(row.owner); q.onsuccess=()=>{
-    const rows=(q.result as Snapshot[]).filter(x=>x.key!==row.key).sort((a,b)=>b.at-a.at);
-    for(const x of rows.slice(79))s.delete(x.key);
-    s.put(row);
-  };
-});
-export const getSnapshot=(key:string)=>run<Snapshot|undefined>('snapshots','readonly',(s,set)=>{
-  const q=s.get(key);q.onsuccess=()=>set(q.result);
-});
+export const cacheSnapshot=async(row:Snapshot)=>{
+  const vault=await protectedVault(row.owner);
+  if(vault)return writeProtectedSnapshot(vault,row);
+  return run<void>('snapshots','readwrite',s=>{
+    const q=s.index('owner').getAll(row.owner); q.onsuccess=()=>{
+      const rows=(q.result as Snapshot[]).filter(x=>x.key!==row.key).sort((a,b)=>b.at-a.at);
+      for(const x of rows.slice(79))s.delete(x.key);
+      s.put(row);
+    };
+  });
+};
+export const getSnapshot=async(owner:string,key:string)=>{
+  const vault=await protectedVault(owner);
+  if(vault)return loadProtectedSnapshot(vault,key);
+  return run<Snapshot|undefined>('snapshots','readonly',(s,set)=>{
+    const q=s.get(key);q.onsuccess=()=>set(q.result?.owner===owner?q.result:undefined);
+  });
+};
 export const clearSnapshots=(owner:string)=>run<void>('snapshots','readwrite',s=>{
   const c=s.index('owner').openKeyCursor(owner);
   c.onsuccess=()=>{const row=c.result;if(row){s.delete(row.primaryKey);row.continue();}};
 });
-export const getSnapshots=(owner:string)=>run<Snapshot[]>('snapshots','readonly',(s,set)=>{
-  const q=s.index('owner').getAll(owner);q.onsuccess=()=>set(q.result);
-});
+export const getSnapshots=async(owner:string)=>{
+  const vault=await protectedVault(owner);
+  if(vault)return loadProtectedSnapshots(vault);
+  return run<Snapshot[]>('snapshots','readonly',(s,set)=>{
+    const q=s.index('owner').getAll(owner);q.onsuccess=()=>set(q.result);
+  });
+};
 
 type ClientLink = { key:string; owner:string; id:number };
 export const syncedClientId = (owner:string,op:string) => run<number | undefined>('clientLinks','readonly',(s,set)=>{

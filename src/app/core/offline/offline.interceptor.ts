@@ -40,7 +40,7 @@ export const offlineInterceptor:HttpInterceptorFn=(req,next)=>{
           const local=clientsFromSnapshots(await getSnapshots(owner).catch(()=>[]),owner,authz,path);
           if(local&&sameSession())return new HttpResponse({body:local,url:req.url,status:200});
         }
-        const saved=await getSnapshot(key).catch(()=>undefined);
+        const saved=await getSnapshot(owner,key).catch(()=>undefined);
         if(!saved||Date.now()-saved.at>cacheAge||!sameSession())throw e;
         return new HttpResponse({body:saved.body,url:req.url,status:200});
       }

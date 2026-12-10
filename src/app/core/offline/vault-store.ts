@@ -1,4 +1,4 @@
-import { openRecord, sealRecord, type Sealed, type VaultIdentity } from './offline-crypto';
+import { openRecord, sealRecord, type Sealed, type VaultIdentity, type WrappedVault } from './offline-crypto';
 
 type Store = 'copy' | 'snapshot' | 'pending' | 'reservation' | 'link';
 export type Address = { store: Store; record: string };
@@ -9,6 +9,8 @@ export type Mutation = { address: Address; expected: string | null; value: unkno
 
 const DB_NAME = 'interfajas-local-vault-v1';
 const STORE_NAME = 'sealed-records';
+const DESCRIPTORS = 'vault-descriptors';
+export type VaultDescriptor = { owner: string; device: string; wrapped: WrappedVault };
 
 export class VaultWriteConflict extends Error {
   constructor() {
@@ -19,8 +21,12 @@ export class VaultWriteConflict extends Error {
 let opening: Promise<IDBDatabase> | undefined;
 function connect(): Promise<IDBDatabase> {
   return opening ??= new Promise<IDBDatabase>((resolve, reject) => {
-    const req = indexedDB.open(DB_NAME, 1);
-    req.onupgradeneeded = () => req.result.createObjectStore(STORE_NAME, {keyPath:'id'});
+    const req = indexedDB.open(DB_NAME, 2);
+    req.onupgradeneeded = () => {
+      const db = req.result;
+      if (!db.objectStoreNames.contains(STORE_NAME)) db.createObjectStore(STORE_NAME,{keyPath:'id'});
+      if (!db.objectStoreNames.contains(DESCRIPTORS)) db.createObjectStore(DESCRIPTORS,{keyPath:'owner'});
+    };
     req.onerror = () => reject(req.error);
     req.onsuccess = () => {
       const db = req.result;
@@ -102,3 +108,20 @@ export async function changeVaultRecords(key: CryptoKey, identity: VaultIdentity
     }
   });
 }
+
+async function descriptorTransaction<T>(mode: IDBTransactionMode, request: (s: IDBObjectStore) => IDBRequest<T>) {
+  const db = await connect();
+  return new Promise<T>((resolve,reject) => {
+    const tx = db.transaction(DESCRIPTORS, mode, mode==='readwrite' ? {durability:'strict'} : undefined);
+    const r = request(tx.objectStore(DESCRIPTORS));
+    tx.oncomplete = () => resolve(r.result);
+    tx.onabort = () => reject(tx.error ?? new Error('No se pudo acceder a la configuración cifrada.'));
+  });
+}
+
+export const readVaultDescriptor = (owner: string) =>
+  descriptorTransaction<VaultDescriptor|undefined>('readonly', s => s.get(owner));
+
+// add, never put: a racing enrollment must not overwrite the key protecting existing work.
+export const addVaultDescriptor = (descriptor: VaultDescriptor) =>
+  descriptorTransaction('readwrite', s => s.add(descriptor));

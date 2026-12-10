@@ -24,7 +24,11 @@ async function main() {
     stdin: {
       contents: `import * as crypto from './src/app/core/offline/offline-crypto';
         import * as store from './src/app/core/offline/vault-store';
-        Object.assign(window, {vaultTest:{...crypto,...store}});`,
+
+        import * as session from './src/app/core/offline/vault-session';
+        import * as operational from './src/app/core/offline/operational-store';
+        import * as snapshots from './src/app/core/offline/offline-db';
+        Object.assign(window, {vaultTest:{...crypto,...store,...session,...operational,...snapshots}});`,
       resolveDir: resolve(__dirname, '..'),
     },
     bundle:true, write:false, platform:'browser',
@@ -97,7 +101,7 @@ async function main() {
       window.key = undefined;
       window.read = undefined;
       const rows = await new Promise((resolve,reject) => {
-        const req = indexedDB.open('interfajas-local-vault-v1',1);
+        const req = indexedDB.open('interfajas-local-vault-v1');
         req.onerror = () => reject(req.error);
         req.onsuccess = () => {
           const db = req.result;
@@ -114,7 +118,43 @@ async function main() {
     },{...fixture,winner,loser});
     assert.deepEqual(records,{reservations:[],accepted:{label:'R26008',description:fixture.marker},rejected:false,
       rowCount:2,shape:true,leaked:false});
-    console.log('Chromium: reserva y cola atómicas entre dos pestañas; persistencia cifrada tras reinicio.');
+    const protectedState = await reopened.evaluate(async ({identity,password,marker}) => {
+      const t = window.vaultTest;
+      const scope = 'scope-A';
+      const device = 'a'.repeat(32);
+      const owner = identity.owner;
+      const copy = {version:2,at:1,manifest:{scope,tables:{clients:'rev1'}},clients:[{nombre_completo:marker}]};
+      await t.openVaultSession(owner,password,device);
+      await t.saveOperational(owner,scope,copy,10);
+      await t.markOperationalVerified(owner,scope,copy,11);
+      const wrongScope = await t.loadOperational(owner,'scope-B');
+      const initial = await t.loadOperational(owner,scope);
+      const savedPath=JSON.stringify([owner,scope,'/clientes?buscar=ficticio']);
+      await t.cacheSnapshot({key:savedPath,owner,at:15,body:[marker]});
+      const page=(await t.getSnapshot(owner,savedPath))?.body[0];
+      const fallback=(await t.getSnapshots(owner)).length;
+      const blockedQueue=await t.queueOperation({owner,key:owner+':1',path:'/clientes'}).then(()=>false,e=>e.message.includes('cola cifrada'));
+      t.lockVaultSession();
+      const locked = await t.loadOperational(owner,scope).then(()=>false,e=>e.constructor.name==='VaultLocked');
+      const refused = await t.openVaultSession(owner,'otra contraseña').then(()=>false,()=>true);
+      const legacyCopies = (await indexedDB.databases()).filter(db=>['interfajas-copia-operativa-v1','interfajas-local-v1'].includes(db.name)).length;
+      return {wrongScope:!!wrongScope, marker:initial.clients[0].nombre_completo, verifiedAt:initial.verifiedAt, locked, refused,legacyCopies,page,fallback,blockedQueue};
+    },fixture);
+    assert.deepEqual(protectedState,{wrongScope:false,marker:fixture.marker,verifiedAt:11,locked:true,refused:true,legacyCopies:0,page:fixture.marker,fallback:1,blockedQueue:true});
+    await context.close();
+    context = await chromium.launchPersistentContext(directory,options);
+    const afterRestart = context.pages()[0];
+    await afterRestart.goto(url);
+    await context.setOffline(true);
+    const unlocked = await afterRestart.evaluate(async ({identity,password}) => {
+      const t=window.vaultTest;
+      const owner=identity.owner;
+      const startsLocked=await t.loadOperational(owner,'scope-A').then(()=>false,()=>true);
+      await t.openVaultSession(owner,password);
+      return {startsLocked,valid:(await t.loadOperational(owner,'scope-A'))?.verifiedAt};
+    },fixture);
+    assert.deepEqual(unlocked,{startsLocked:true,valid:11});
+    console.log('Chromium: reserva y cola atómicas, copia cifrada y desbloqueo tras reiniciar.');
   } finally {
     await context?.close();
     await new Promise(resolve=>server.close(resolve));

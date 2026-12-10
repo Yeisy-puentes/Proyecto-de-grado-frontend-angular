@@ -1,6 +1,7 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import { cacheAge, offlineEnabled } from '../offline/offline-policy';
 import { purgeOperational } from '../offline/operational-store';
+import { lockVaultSession } from '../offline/vault-session';
 import { clearSnapshots } from '../offline/offline-db';
 import { inicialesCliente } from '../utils/iniciales-cliente';
 import { HttpClient } from '@angular/common/http';
@@ -33,6 +34,7 @@ export class AuthService {
     const res = await firstValueFrom(
       this.http.post<ApiLoginResponse>(`${environment.apiUrl}/auth/login`, { correo, contrasena }),
     );
+    lockVaultSession();
     this.disponibleEnServidor.set(true);
     this.tokenState.set(res.token);
     this.userState.set(res.usuario);
@@ -82,6 +84,7 @@ export class AuthService {
       // A temporary connection failure is not a logout; never permit a write replay on it.
       if (missing) return false;
       if (current === this.tokenState()) {
+        lockVaultSession();
         this.userState.set(null);
         this.remove(USER_KEY);
       }
@@ -129,6 +132,7 @@ export class AuthService {
   }
 
   logout(): void {
+    lockVaultSession();
     const user=this.userState();
     if(this.isBrowser && user){
       void clearSnapshots(String(user.sub)).catch(()=>{});
