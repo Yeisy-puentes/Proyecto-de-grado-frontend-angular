@@ -44,3 +44,20 @@ export function projectLocalRepair(row: LocalRepair, id: number): Repair {
     cost:row.amount, paid:row.deposit, balance:Math.max(0,row.amount-row.deposit), saldoConocido:true,
   };
 }
+
+
+// Keep the visible business state independent of the transport status.
+export function referenceForRepair(repair:Repair):string{
+  return repair.local ? 'local-'+repair.local.key.split(':').at(-1) : String(repair.id);
+}
+export function applyLocalRepairStatus(repair:Repair, rows:readonly Pending[]):Repair{
+  const path='/arreglos/'+referenceForRepair(repair)+'/estado';
+  let result=repair;
+  for(const row of rows){
+    if(row.path!==path)continue;
+    const {desde,hacia}=row.body;
+    if(row.issue){result={...result,estadoLocal:{issue:row.issue}};break;}
+    if(result.status===desde&&(hacia==='en_proceso'||hacia==='listo'))result={...result,status:hacia,estadoLocal:{}};
+  }
+  return result;
+}

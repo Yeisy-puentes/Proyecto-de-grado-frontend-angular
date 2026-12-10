@@ -19,6 +19,7 @@ export function offlineWrite(path: string, body: Record<string,unknown>, method=
   if(method!=='POST')return null;
   if (path === '/clientes') return 'Nuevo cliente';
   if (/^\/medidas-clientes\/(?:[1-9]\d{0,9}|local-[0-9a-f]{32})$/.test(path)) return 'Nueva toma de medidas';
+  if(/^\/arreglos\/(?:[1-9]\d{0,9}|local-[0-9a-f]{32})\/estado$/.test(path))return 'Estado de arreglo';
   if (path === '/arreglos') return 'Nuevo arreglo';
   if (path === '/pagos') return 'Abono de arreglo';
   if (/^\/ventas-productos\/clientes\/(?:\d+|local-[0-9a-f]{32})$/.test(path)) return 'Nueva venta';

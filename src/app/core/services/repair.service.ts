@@ -1,5 +1,8 @@
 import { Pagina } from '../models/paginacion.model';
 import { AuthService } from '../auth/auth.service';
+import { isOfflinePending } from '../offline/offline-policy';
+import { referenceForRepair } from '../offline/local-repairs';
+import { OfflineService } from '../offline/offline.service';
 import { localRepairLabel, localRepairStatus } from '../offline/offline.service';
 import { HttpClient, HttpContext } from '@angular/common/http';
 import { Injectable, inject, signal } from '@angular/core';
@@ -29,6 +32,7 @@ export class RepairService {
   readonly repairs = this.repairsState.asReadonly();
   readonly loading = signal(false);
   readonly cambios = signal(0);
+  private readonly offlineState=inject(OfflineService);
   private readonly notificacionesState = signal<Repair[]>([]);
   readonly notificaciones = this.notificacionesState.asReadonly();
   async cargarNotificaciones(): Promise<void> {
@@ -98,6 +102,21 @@ export class RepairService {
     const repair = mapRepair(res);
     this.upsert(repair);
     return { repair, email: res.notificacion_correo ?? null };
+  }
+
+  async advanceStatus(repair:Repair,hacia:'en_proceso'|'listo'):Promise<{repair:Repair;email:EmailNotification|null}>{
+    const url=this.url+'/'+referenceForRepair(repair)+'/estado';
+    const operacion=crypto.randomUUID().replaceAll('-','');
+    try{
+      const res=await firstValueFrom(this.http.post<ApiArreglo>(url,{desde:repair.status,hacia,operacion}));
+      const actualizado=mapRepair(res);
+      this.upsert(actualizado);
+      return {repair:actualizado,email:res.notificacion_correo??null};
+    }catch(e){
+      if(!isOfflinePending(e))throw e;
+      await this.offlineState.refresh();
+      return {repair:this.offlineState.projectRepairState(repair),email:null};
+    }
   }
 
   async markDelivered(id: number): Promise<Repair> {

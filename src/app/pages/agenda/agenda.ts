@@ -204,7 +204,7 @@ export class Agenda implements OnInit {
 
   /** Arreglos con cita en agenda, aunque ya estén entregados. */
   private readonly agendaRepairs = computed(() =>
-    [...this.arreglosAgenda(), ...this.offline.pendingRepairs().map(r=>this.offline.localRepairView(r))]
+    [...this.arreglosAgenda().map(r=>this.offline.projectRepairState(r)), ...this.offline.pendingRepairs().map(r=>this.offline.localRepairView(r))]
       .filter(r=>r.status !== 'dado_de_baja' && r.deliveryDate),
   );
 
@@ -414,11 +414,10 @@ export class Agenda implements OnInit {
 
   /** "Pasar a Taller" / "Marcar Listo". Al pasar a Listo el backend envía el correo al cliente. */
   protected async changeStatus(repair: Repair, status: 'en_proceso' | 'listo'): Promise<void> {
-    if(repair.local)return;
     this.changingId.set(repair.id);
     try {
-      const { repair: actualizado, email } = await this.repairService.changeStatus(repair.id, status);
-      this.arreglosAgenda.update(rows => rows.map(r => r.id === actualizado.id ? actualizado : r));
+      const { repair: actualizado, email } = await this.repairService.advanceStatus(repair, status);
+      if(!actualizado.estadoLocal)this.arreglosAgenda.update(rows => rows.map(r => r.id === actualizado.id ? actualizado : r));
       this.toast.success(`Arreglo marcado como "${STATUS_LABELS[status]}"`);
       if (email) {
         email.enviado

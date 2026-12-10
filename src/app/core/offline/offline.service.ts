@@ -10,7 +10,7 @@ import { AuthService } from '../auth/auth.service';
 import { allPending, clearClientLinks, clearSnapshots, completeClient, completeOperation, editUnsentClient, markClientUpload, markIssue, Pending, syncedClientId } from './offline-db';
 import { CopyResponse, mergeCopy } from './operational-refresh';
 import { loadOperational,markOperationalVerified,permissionFingerprint,purgeOperational,saveOperational } from './operational-store';
-import { localRepairs, projectLocalRepair } from './local-repairs';
+import { localRepairs, projectLocalRepair, applyLocalRepairStatus } from './local-repairs';
 import { cacheAge, offlineEnabled, setOfflineEnabled } from './offline-policy';
 
 export const localRepairLabel = new HttpContextToken<string>(()=>'');
@@ -32,14 +32,21 @@ export class OfflineService {
   private readonly draftClientNames=signal<ReadonlyMap<string,string>>(new Map());
   readonly pendingSales=computed(()=>projectLocalSales(this.pending(),this.draftClientNames()));
   readonly pendingOrders=computed(()=>this.pendingSales().flatMap(s=>s.lineas));
-  readonly pendingRepairs=computed(()=>localRepairs(this.pending(), id=>this.catalog.repairStatus(id)));
+  readonly pendingRepairs=computed(()=>{
+    const rows=this.pending();
+    return localRepairs(rows,id=>this.catalog.repairStatus(id)).map(row=>{
+      const projected=applyLocalRepairStatus(projectLocalRepair(row,-1),rows);
+      return projected.estadoLocal?{...row,status:projected.status,issue:row.issue??projected.estadoLocal.issue}:row;
+    });
+  });
   private readonly provisionalIds=new Map<string,number>();
   private nextProvisionalId=-1;
   localRepairView(row:ReturnType<typeof localRepairs>[number]){
     let id=this.provisionalIds.get(row.key);
     if(id===undefined){id=this.nextProvisionalId--;this.provisionalIds.set(row.key,id);}
-    return projectLocalRepair(row,id);
+    return this.projectRepairState(projectLocalRepair(row,id));
   }
+  projectRepairState(repair:Parameters<typeof applyLocalRepairStatus>[0]){return applyLocalRepairStatus(repair,this.pending());}
   readonly repairSync=signal(0);
   readonly clientSync=signal(0);
   readonly measureSync=signal(0);
@@ -170,7 +177,7 @@ export class OfflineService {
           if (row.path==='/clientes'||row.path.startsWith('/clientes/')) this.clientSync.update(n=>n+1);
           if (row.path.startsWith('/medidas-clientes/')) this.measureSync.update(n=>n+1);
           if (row.path.startsWith('/ventas-productos/clientes/')) this.saleSync.update(n=>n+1);
-          if (row.path==='/arreglos'||row.path==='/pagos') this.repairSync.update(n=>n+1);
+          if (row.path==='/arreglos'||row.path==='/pagos'||/^\/arreglos\/.+\/estado$/.test(row.path)) this.repairSync.update(n=>n+1);
         } catch(e) {
           if(e instanceof HttpErrorResponse && [400,403,404,409,410,422].includes(e.status)){
             await markIssue(row.key, typeof e.error?.error==='string'?e.error.error:'El servidor rechazó el registro.');

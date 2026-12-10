@@ -305,6 +305,8 @@ export class ClientDetail implements OnInit {
   protected readonly historyPageSize = this.preferenciaHistorial.tamano;
   protected readonly historyPage = urlPage('pagina', () => [this.searchId(), this.statusFilter(), this.dateFrom(), this.dateTo(), this.exacto(), this.conSaldo(), this.historyPageSize()]);
   protected readonly pagedRepairs = signal<Repair[]>([]);
+  protected readonly historialConEstado=computed(()=>this.pagedRepairs().map(r=>this.offline.projectRepairState(r)));
+  protected readonly activosConEstado=computed(()=>this.arreglosActivosVisibles().map(r=>this.offline.projectRepairState(r)));
   protected readonly historyTotal = signal(0);
   protected readonly historyActual = signal(1);
   protected readonly historyLoading = signal(false);
@@ -454,7 +456,7 @@ export class ClientDetail implements OnInit {
     if (this.busy() || !this.canWorkOnRepair(repair) || repair.status !== 'pendiente') return;
     this.busy.set(true);
     try {
-      const { email } = await this.repairService.changeStatus(repair.id, status);
+      const { email } = await this.repairService.advanceStatus(repair, status);
       this.toast.success(`${repair.code} pasó a ${status === 'listo' ? 'Listo' : 'En Taller'}.`);
       if (email) {
         if (email.enviado) this.toast.info('Se notificó al cliente por correo.');

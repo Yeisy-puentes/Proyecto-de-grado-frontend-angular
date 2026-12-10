@@ -122,12 +122,12 @@
             <p class="active-work__empty" role="alert">No se pudieron cargar los arreglos activos.</p>
             <button type="button" class="btn btn--sm btn--outline" (click)="cargarArreglosActivos()">Reintentar</button>
           } @else {
-          @for (r of arreglosActivosVisibles(); track r.id) {
+          @for (r of activosConEstado(); track r.id) {
             <button type="button" class="active-work__row" (click)="abrirArregloDesdeResumen(r)">
               <span class="active-work__detail"><strong>{{ r.code }}</strong> <span>{{ r.description || 'Arreglo' }}</span>
                 <small>{{ r.deliveryDate ? (fromDateKey(r.deliveryDate) | date: 'd MMM y') : 'Sin fecha prevista' }}@if (r.deliveryTime) { · {{ r.deliveryTime | time12 }}}</small>
               </span>
-              <app-status-badge [status]="r.status" />
+              <span class="u-flex u-items-center u-gap-2"><app-status-badge [status]="r.status" /> @if(r.estadoLocal){<app-sync-indicator [issue]="r.estadoLocal.issue" />}</span>
             </button>
           } @empty { @if (!arreglosLocalesActivos().length) { <p class="active-work__empty">No hay arreglos activos.</p> } }
           @if (totalArreglosActivos() > 5) {
@@ -237,14 +237,14 @@
             <button type="button" class="btn btn--sm btn--outline" (click)="recargarHistorial()">Reintentar</button>
           </div>
         } @else {
-        @for (repair of pagedRepairs(); track repair.id) {
+        @for (repair of historialConEstado(); track repair.id) {
           <div class="repair-item" [id]="'repair-' + repair.id">
             <div class="u-p-6 repair-row" (click)="toggleExpanded(repair)">
               <div class="u-flex u-flex-col sm:u-flex-row u-justify-between u-gap-4 repair-row__main">
                 <div class="u-flex-1">
                   <div class="u-flex u-flex-wrap u-items-center u-gap-2 u-mb-2">
                     <span class="u-font-bold u-text-navy u-text-lg">{{ repair.code }}</span>
-                    @if (repair.estadoVisible) { <span class="badge">{{repair.estadoVisible}}</span> } @else { <app-status-badge [status]="repair.status" /> }
+                    @if (repair.estadoVisible) { <span class="badge">{{repair.estadoVisible}}</span> } @else { <app-status-badge [status]="repair.status" /> } @if(repair.estadoLocal){<app-sync-indicator [issue]="repair.estadoLocal.issue" />}
                   </div>
                   <p class="u-font-medium repair-row__desc">{{ repair.description }}</p>
                   <div class="u-flex u-flex-wrap u-gap-4 u-text-sm u-mt-1 repair-row__meta">

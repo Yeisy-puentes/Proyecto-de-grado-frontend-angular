@@ -172,8 +172,8 @@
                         {{ repair.estadoVisible || statusLabels[repair.status] }}
                       </span>
                     </div>
-                    @if (repair.local; as local) { <app-sync-indicator [issue]="local.issue" /> }
-                    @else { <p class="agenda-numero" [attr.aria-label]="'Número de arreglo ' + (repair.numero ?? repair.id)">#{{ repair.numero ?? repair.id }}</p> }
+                    @if (repair.local || repair.estadoLocal) { <app-sync-indicator [issue]="repair.estadoLocal?.issue || repair.local?.issue" /> }
+                    @if (!repair.local) { <p class="agenda-numero" [attr.aria-label]="'Número de arreglo ' + (repair.numero ?? repair.id)">#{{ repair.numero ?? repair.id }}</p> }
                     <p class="repair-card__client">
                       @if (access.canView('clientes') && repair.clientId > 0) {
                         <a class="agenda-cliente agenda-card-link" [routerLink]="['/clientes',repair.clientId]" [queryParams]="repair.local ? null : {arreglo:repair.id}">{{ repair.clientName }}</a>
@@ -236,7 +236,7 @@
                       </div>
                     }
 
-                    @if (!repair.local && (repair.status === 'pendiente' || repair.status === 'en_proceso')) {
+                    @if ((repair.status === 'pendiente' || repair.status === 'en_proceso') && !repair.estadoVisible) {
                       <div class="repair-card__actions">
                         @if (repair.status === 'pendiente') {
                           @if (access.canManage('arreglos')) { <button type="button" class="repair-card__btn repair-card__btn--blue" [disabled]="changingId() === repair.id" (click)="changeStatus(repair, 'en_proceso')">

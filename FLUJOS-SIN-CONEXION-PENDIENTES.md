@@ -17,10 +17,10 @@ Configuración se mantiene visible en el menú (ícono y explicación sin conexi
 - La excepción acordada es Configuración: visible en el menú con una explicación, solo operable con conexión.
 
 - Verificado en Chrome aislado: el arreglo aún no enviado aparece con su estado normal, icono, detalle, contador y agenda de día y semana. El mes usa la misma lista; queda verificarlo por separado y repetir la prueba de reconexión sin duplicados para este cambio.
-- La vista de detalle del arreglo aún no confirmado permite consultar. No habilita edición, baja, entrega ni pagos adicionales sin que sus operaciones dependientes puedan resolverse de forma segura.
+- La vista de detalle del arreglo aún no confirmado permite consultar. También permite pasar a Taller y marcar Listo desde la agenda, incluso para un arreglo aún no sincronizado. Quedan edición, baja, entrega y pagos adicionales de arreglos nuevos.
 
 ## Pendiente antes de decir «todos los flujos»
 - Altas de clientes con resultado incierto; editar tomas de medidas; visibilidad provisional de ventas, confecciones y movimientos en tablero e informes; aplicar movimientos a pedidos nuevos aún no confirmados.
-- Edición de arreglos, cambios de estado, ajustes de precio, baja y entrega cuando no pasan por un pago; edición/anulación de pagos, de precios y reservas de pedidos; creación/edición/baja de productos e inventario; altas/ediciones/bajas de recordatorios; asociación de documentos.
+- Edición de arreglos, cambios de estado distintos de Taller/Listo, ajustes de precio, baja y entrega cuando no pasan por un pago; edición/anulación de pagos, de precios y reservas de pedidos; creación/edición/baja de productos e inventario; altas/ediciones/bajas de recordatorios; asociación de documentos.
 - Exportes locales (Excel/PDF) y cola de comunicaciones. Los correos solo se entregan tras la reconexión; nunca presentar un envío como confirmado si todavía está pendiente.
 - Para cada operación: confirmar permisos en el servidor, evitar duplicados con recibos transaccionales, no sobrescribir un cambio de otro dispositivo y resolver conflictos de forma visible. No encolar a ciegas acciones destructivas o que descuenten stock. Probar cada pantalla con un perfil nuevo, servidor realmente apagado, reintentos, reinicio del navegador y dos sesiones modificando el mismo registro. Probar iPhone y Android antes de publicar.

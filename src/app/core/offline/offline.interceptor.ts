@@ -47,7 +47,7 @@ export const offlineInterceptor:HttpInterceptorFn=(req,next)=>{
     })()));
   }
   const title=req.body!==null&&typeof req.body==='object' ? offlineWrite(path,req.body as Record<string,unknown>,req.method) : null;
-  if(!title||(path==='/clientes'||path.startsWith('/clientes/')||path.startsWith('/medidas-clientes/'))&&!auth.canManage('clientes'))return next(req);
+  if(!title||(path==='/clientes'||path.startsWith('/clientes/')||path.startsWith('/medidas-clientes/'))&&!auth.canManage('clientes')||/^\/arreglos\/.+\/estado$/.test(path)&&!auth.canManage('arreglos'))return next(req);
   const queue=inject(OfflineService);
   return defer(()=>from((async()=>{
     const body=JSON.parse(JSON.stringify(req.body)) as Record<string,unknown>;
@@ -69,7 +69,7 @@ export const offlineInterceptor:HttpInterceptorFn=(req,next)=>{
       void queue.refresh().catch(()=>{});
       return new HttpErrorResponse({status:202,error:{codigo:'PENDIENTE_LOCAL',error:pendingMessage,operacion:stored.body['operacion']}});
     };
-    if(path==='/arreglos'&&body['cliente_operacion']||/^\/(?:medidas-clientes|ventas-productos\/clientes)\/local-/.test(path)||path.startsWith('/ventas-productos/clientes/')&&Array.isArray(body['lineas'])&&body['lineas'].some(l=>typeof l?.medida==='string'&&l.medida.startsWith('local-'))){
+    if(path==='/arreglos'&&body['cliente_operacion']||/^\/arreglos\/local-/.test(path)||/^\/(?:medidas-clientes|ventas-productos\/clientes)\/local-/.test(path)||path.startsWith('/ventas-productos/clientes/')&&Array.isArray(body['lineas'])&&body['lineas'].some(l=>typeof l?.medida==='string'&&l.medida.startsWith('local-'))){
       if(navigator.onLine)void queue.sync();
       throw queued();
     }

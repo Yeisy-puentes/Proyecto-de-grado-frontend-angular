@@ -153,6 +153,7 @@ export class Repairs implements OnDestroy {
   protected readonly pageSize = this.preferenciaPagina.tamano;
   protected readonly fillHeight = signal(0);
   protected readonly pagedRepairs = signal<Repair[]>([]);
+  protected readonly filasConEstado=computed(()=>this.pagedRepairs().map(r=>this.offline.projectRepairState(r)));
   private readonly offline=inject(OfflineService);
   protected readonly pendingRepairs=computed(()=>{
     if(this.page()!==1)return [];
@@ -306,7 +307,8 @@ export class Repairs implements OnDestroy {
 
     this.changingStatusId.set(repair.id);
     try {
-      const { repair: updated, email } = await this.repairService.changeStatus(repair.id, status);
+      const esAvance=(status==='en_proceso'&&repair.status==='pendiente')||(status==='listo'&&['pendiente','en_proceso'].includes(repair.status));
+      const { repair: updated, email } = esAvance ? await this.repairService.advanceStatus(repair,status) : await this.repairService.changeStatus(repair.id, status);
       this.toast.success(`${updated.code} ahora está en "${STATUS_LABELS[status]}".`);
       this.notifyEmailResult(updated, email);
     } catch (err) {
@@ -390,7 +392,7 @@ export class Repairs implements OnDestroy {
   /** Se busca en la lista para que el panel se actualice solo al cambiar estado o registrar pagos. */
   protected readonly detailRepair = computed(() => {
     const id = this.detailId();
-    return id === null ? null : (this.pagedRepairs().find((r) => r.id === id) ?? this.pendingRepairs().map(r=>this.offline.localRepairView(r)).find(r=>r.id===id) ?? null);
+    return id === null ? null : (this.filasConEstado().find((r) => r.id === id) ?? this.pendingRepairs().map(r=>this.offline.localRepairView(r)).find(r=>r.id===id) ?? null);
   });
 
   protected readonly detailPayments = computed(() => {

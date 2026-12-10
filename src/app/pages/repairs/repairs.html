@@ -103,7 +103,7 @@
               </td>
             </tr>
           }
-          @for (repair of pagedRepairs(); track repair.id) {
+          @for (repair of filasConEstado(); track repair.id) {
             @let alert = deliveryAlert(repair);
             <tr
               class="repair-row"
@@ -111,7 +111,7 @@
               (click)="openDetail(repair, $event)"
               [class.row--overdue]="alert?.kind === 'overdue'" [class.row--today]="alert?.kind === 'today'" [class.row--debt]="hasDebt(repair)">
               <td class="cell-ref">
-                <div class="u-font-bold u-text-navy">{{ repair.code }}</div>
+                <div class="u-font-bold u-text-navy">{{ repair.code }} @if(repair.estadoLocal){<app-sync-indicator [issue]="repair.estadoLocal.issue" />}</div>
                 <div class="u-truncate cell-client" [title]="repair.clientName">{{ repair.clientName }}</div>
               </td>
               <td class="u-truncate cell-description" [title]="repair.description">{{ repair.description }}</td>
