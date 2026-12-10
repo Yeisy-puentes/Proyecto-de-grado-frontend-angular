@@ -1,8 +1,10 @@
+import {readOfflineReport} from './operational-reports';
+
 /** Versioned, allowlisted API projections. These rows do not contain account records. */
 type Row=Record<string, any>;
-export type OperationalCopy={version:1;at:number;access:{
-  contacts:boolean;repairs:boolean;orders:boolean;products:boolean;agenda:boolean;dashboard:boolean;
-}} & Partial<Record<'clients'|'repairs'|'payments'|'orders'|'documents'|'orderPayments'|'measurements'|'products'|'stock'|'inventory'|'paymentTypes'|'states'|'reminders',Row[]>>;
+export type OperationalCopy={version:2;at:number;access:{
+  contacts:boolean;repairs:boolean;orders:boolean;products:boolean;agenda:boolean;dashboard:boolean;reports?:boolean;
+}} & Partial<Record<'clients'|'repairs'|'payments'|'orders'|'documents'|'orderPayments'|'measurements'|'products'|'stock'|'inventory'|'paymentTypes'|'states'|'reminders'|'reportRepairs'|'reportPayments'|'reportOrders'|'reportOrderPayments'|'reportReceivables',Row[]>>;
 const num=(x:unknown)=>Number(x)||0;
 function cents(x:unknown):bigint {
  const match=/^(-?)(\d+)(?:\.(\d{1,2}))?$/.exec(String(x??''));
@@ -28,7 +30,7 @@ function meta(total:number,req:number,size:number,count:number){
     numerosDePagina:Array.from({length:Math.min(totalPaginas,10)},(_,i)=>first+i),
     tienePaginaPrevia:prev,tienePaginaSiguiente:next,paginaPrevia:prev?paginaActual-1:null,paginaSiguiente:next?paginaActual+1:null};
 }
-function page(rows:Row[],q:URLSearchParams,key='pagina',defaultSize=20){
+export function page(rows:Row[],q:URLSearchParams,key='pagina',defaultSize=20){
  const n=Math.max(1,parseInt(q.get(key)??'1',10)||1),size=Math.min(100,Math.max(1,parseInt(q.get('porPagina')??'',10)||defaultSize));
  const actual=meta(rows.length,n,size,0).paginaActual;
  const items=rows.slice((actual-1)*size,actual*size);
@@ -45,6 +47,7 @@ const activeSort=(date:string,hour:string,id:string)=>(a:Row,b:Row)=>
 
 export function readOperationalCopy(copy:OperationalCopy,request:string,now=Date.now()):unknown{
  const [route,search]=request.split('?'), q=new URLSearchParams(search), a=copy.access;
+ if(a.reports&&route.startsWith('/reportes/'))return readOfflineReport(copy,route,q,now);
  const params=Object.fromEntries(q), value=(key:string)=>q.get(key)??'';
  const paging=q.has('pagina')||q.has('porPagina');
  const clients=copy.clients??[], repairs=copy.repairs??[], orders=copy.orders??[], measures=copy.measurements??[];

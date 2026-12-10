@@ -51,7 +51,7 @@ export class OfflineService {
       const body=await firstValueFrom(this.http.get<OperationalCopy>(environment.apiUrl+'/sin-conexion/copia',{timeout:90000}));
       const now=this.auth.user();
       if(!now||token!==this.auth.token()||owner!==this.owner()||!this.enabled()||permissionFingerprint(now)!==scope)return;
-      if(body.version!==1||!body.access||!Number.isFinite(body.at))throw new Error('Versión de copia incorrecta');
+      if(body.version!==2||!body.access||!Number.isFinite(body.at))throw new Error('Versión de copia incorrecta');
       await saveOperational(owner,scope,body);
       if(this.enabled()&&owner===this.owner()){this.lastCopy.set({owner,scope,at:body.at});this.message.set('');}
       else await purgeOperational(owner);

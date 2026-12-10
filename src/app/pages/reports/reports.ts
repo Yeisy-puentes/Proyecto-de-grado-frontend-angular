@@ -1,3 +1,4 @@
+import { AuthService } from '../../core/auth/auth.service';
 import { DateHolidaysDirective } from '../../shared/components/date-picker-dialog/date-holidays.directive';
 import { CurrencyPipe, DatePipe, NgTemplateOutlet, formatDate } from '@angular/common';
 import { Component, DestroyRef, Signal, computed, effect, inject, linkedSignal, signal, untracked } from '@angular/core';
@@ -189,6 +190,7 @@ function periodFullLabel(key: string, grouping: ReportGrouping): string {
   styleUrl: './reports.css',
 })
 export class Reports {
+  protected readonly servidorDisponible=inject(AuthService).disponibleEnServidor;
   private readonly reportService = inject(ReportService);
   private readonly toast = inject(ToastService);
 

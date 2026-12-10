@@ -20,9 +20,14 @@ export const livePermissionGuard: CanActivateChildFn = async (route) => {
   const auth = inject(AuthService);
   const router = inject(Router);
   if (!auth.isAuthenticated()) return router.createUrlTree(['/login']);
-  if (route.routeConfig?.path === 'sin-acceso') return true;
-  const offlinePaths = ['inicio','dashboard','arreglos','agenda','clientes','clientes/:id','clientes/:id/pedidos','clientes/:id/medidas','pedidos'];
-  if (!await auth.refreshAccess(offlinePaths.includes(route.routeConfig?.path ?? ''))) return router.createUrlTree([auth.isAuthenticated() ? '/sin-acceso' : '/login']);
+  const path=route.routeConfig?.path;
+  if(path==='sin-acceso'||path==='configuracion-sin-conexion')return true;
+  const onlineOnly=route.data['requiereServidor']===true;
+  if(!await auth.refreshAccess(!onlineOnly)){
+    if(!auth.isAuthenticated())return router.createUrlTree(['/login']);
+    if(onlineOnly&&!auth.disponibleEnServidor())return router.createUrlTree(['/configuracion-sin-conexion']);
+    return router.createUrlTree(['/sin-acceso']);
+  }
   if (route.routeConfig?.path === 'inicio') return router.createUrlTree([auth.home()]);
   const screen = route.data['screen'] as string | undefined;
   return !screen || auth.canView(screen) ? true : router.createUrlTree(['/sin-acceso']);

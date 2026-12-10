@@ -1,6 +1,6 @@
 import {describe,expect,it} from 'vitest';
 import {OperationalCopy,readOperationalCopy} from './operational-copy';
-const copy:OperationalCopy={version:1,at:Date.now(),
+const copy:OperationalCopy={version:2,at:Date.now(),
  access:{contacts:true,repairs:true,orders:true,products:true,agenda:true,dashboard:true},
  clients:[{id_cliente:2,nombre_completo:'Álvaro',cedula:'9898'},{id_cliente:1,nombre_completo:'Cliente visible'}],
  repairs:[{id_arreglo:5,id_cliente:2,nombre_estado:'Pendiente',descripcion:'Ajuste nuevo',nombre_completo:'Álvaro',fecha_ingreso:'2026-12-09',fecha_entrega:'2026-12-11',saldo_pendiente:'120.03'}],

@@ -24,6 +24,7 @@ export class AuthService {
   private readonly tokenState = signal<string | null>(this.read(TOKEN_KEY));
   private readonly userState = signal<ApiUsuario | null>(this.readUser());
 
+  readonly disponibleEnServidor=signal(true);
   readonly token = this.tokenState.asReadonly();
   readonly user = this.userState.asReadonly();
   readonly userInitial = computed(() => inicialesCliente(this.userState()?.nombre_completo ?? ''));
@@ -32,6 +33,7 @@ export class AuthService {
     const res = await firstValueFrom(
       this.http.post<ApiLoginResponse>(`${environment.apiUrl}/auth/login`, { correo, contrasena }),
     );
+    this.disponibleEnServidor.set(true);
     this.tokenState.set(res.token);
     this.userState.set(res.usuario);
     this.write(TOKEN_KEY, res.token);
@@ -61,17 +63,20 @@ export class AuthService {
     try {
       const user = await firstValueFrom(this.http.get<ApiUsuario>(environment.apiUrl + '/auth/me', {timeout:7000}));
       if (current !== this.tokenState()) return false;
+      this.disponibleEnServidor.set(true);
       this.userState.set(user);
       this.write(USER_KEY, JSON.stringify(user));
       this.write(VERIFIED_KEY, String(Date.now()));
       return true;
     } catch (error) {
+      const missing=error instanceof HttpErrorResponse && [0,502,503,504].includes(error.status);
+      if(missing&&current===this.tokenState())this.disponibleEnServidor.set(false);
       const cached=this.userState();
-      if (allowOffline && current===this.tokenState() && error instanceof HttpErrorResponse && error.status===0 &&
+      if (allowOffline && current===this.tokenState() && missing &&
           cached && offlineEnabled(String(cached.sub)) && this.isAuthenticated() &&
           Date.now()-Number(this.read(VERIFIED_KEY))<cacheAge) return true;
       // A temporary connection failure is not a logout; never permit a write replay on it.
-      if (error instanceof HttpErrorResponse && error.status===0) return false;
+      if (missing) return false;
       if (current === this.tokenState()) {
         this.userState.set(null);
         this.remove(USER_KEY);

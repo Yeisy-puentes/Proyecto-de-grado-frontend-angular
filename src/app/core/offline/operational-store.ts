@@ -34,7 +34,7 @@ export async function saveOperational(owner:string,scope:string,copy:Operational
 }
 export async function loadOperational(owner:string,scope:string):Promise<OperationalCopy|undefined>{
   const row=memo?.owner===owner?memo:await transact<Saved|undefined>('readonly',s=>s.get(owner));
-  if(row?.scope!==scope)return;
+  if(row?.scope!==scope||row.copy?.version!==2)return;
   memo=row;
   return row.copy;
 }

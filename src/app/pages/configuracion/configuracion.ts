@@ -1,7 +1,7 @@
 import { PagosMasivos } from './pagos-masivos';
 import { puedeRegistrarPagosMasivos } from '../../core/auth/pagos-masivos';
-import { Component, computed, inject } from '@angular/core';
-import { ActivatedRoute, RouterLink } from '@angular/router';
+import { Component, computed, DestroyRef, inject } from '@angular/core';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { AuthService } from '../../core/auth/auth.service';
 import { SeriesDocumentos } from '../series-documentos/series-documentos';
@@ -16,6 +16,16 @@ import { ConfiguracionCorreo } from './correo';
 })
 export class Configuracion {
   private readonly auth = inject(AuthService);
+  constructor(){
+    const router=inject(Router), destroy=inject(DestroyRef);
+    if(typeof window==='undefined')return;
+    let active=true;
+    const close=()=>{if(active)void router.navigate(['/configuracion-sin-conexion'],{replaceUrl:true});};
+    const check=async()=>{if(!await this.auth.refreshAccess(false)&&this.auth.isAuthenticated()&&!this.auth.disponibleEnServidor())close();};
+    window.addEventListener('offline',close);
+    const interval=window.setInterval(()=>void check(),12000);
+    destroy.onDestroy(()=>{active=false;window.removeEventListener('offline',close);window.clearInterval(interval);});
+  }
   private readonly params = toSignal(inject(ActivatedRoute).queryParamMap);
   protected readonly sections = computed(() => {
     const all = [{ id: 'correo', label: 'Correo' }, { id: 'facturas', label: 'Facturas y remisiones' },

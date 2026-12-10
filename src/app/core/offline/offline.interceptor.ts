@@ -30,7 +30,7 @@ export const offlineInterceptor:HttpInterceptorFn=(req,next)=>{
         }
         return response;
       }catch(e){
-        if(!(e instanceof HttpErrorResponse)||e.status!==0||!sameSession())throw e;
+        if(!(e instanceof HttpErrorResponse)||![0,502,503,504].includes(e.status)||!sameSession())throw e;
         const copy=await loadOperational(owner,authz).catch(()=>undefined);
         if(copy&&Date.now()-copy.at<cacheAge&&sameSession()){
           const result=readOperationalCopy(copy,path);
