@@ -46,16 +46,17 @@ export class OfflineService {
     return saved && user && saved.scope===permissionFingerprint(user) && saved.owner===this.owner() && Date.now()-saved.checkedAt<cacheAge ? saved.at:null;
   });
   readonly lastVerified=computed(()=>this.copyReady()?this.lastCopy()!.checkedAt:null);
-  private refreshAfter=0;
+  private readonly refreshAfter=signal(0);
+  readonly nextCopyCheckAt=this.refreshAfter.asReadonly();
   private forbiddenScope='';
-  scheduleRefresh(){this.refreshAfter=0;}
+  scheduleRefresh(){this.refreshAfter.set(0);}
   async prepare(force=false){
     const u=this.auth.user(),owner=this.owner(),token=this.auth.token();
     if(!u||!owner||!this.enabled()||!navigator.onLine||this.preparing())return;
     const scope=permissionFingerprint(u),key=owner+':'+scope;
-    if(this.forbiddenScope===key||!force&&Date.now()<this.refreshAfter)return;
+    if(this.forbiddenScope===key||!force&&Date.now()<this.refreshAfter())return;
     this.preparing.set(true);
-    this.refreshAfter=Date.now()+COPY_REFRESH_MS;
+    this.refreshAfter.set(Date.now()+COPY_REFRESH_MS);
     const apply=async()=>{
       if(token!==this.auth.token()||!this.enabled())return;
       const stored=await loadOperational(owner,scope);
@@ -98,7 +99,7 @@ export class OfflineService {
       if(this.enabled() && this.pending().length){this.message.set('Primero sincroniza o revisa los registros pendientes.');return;}
       if(this.enabled()){
         await clearSnapshots(owner); await purgeOperational(owner);
-        this.lastCopy.set(null); this.refreshAfter=0; this.forbiddenScope=''; setOfflineEnabled(owner,false);
+        this.lastCopy.set(null); this.refreshAfter.set(0); this.forbiddenScope=''; setOfflineEnabled(owner,false);
       }
       else {
         if(!await this.auth.refreshAccess() || owner!==this.owner())return;

@@ -64,6 +64,16 @@ export class Topbar {
     document.addEventListener('visibilitychange',visible);
     const interval=window.setInterval(()=>probe(),CONNECTION_PROBE_MS);
     state.connected.set(navigator.onLine);
+    effect(onCleanup=>{
+      if(!state.enabled()||!state.online()||state.preparing())return;
+      const nextCheck=state.nextCopyCheckAt();
+      if(nextCheck===0)return;
+      // Schedule against the last request, independently of the connection probe.
+      const timer=window.setTimeout(()=>{
+        if(state.online()&&shouldCheckCopy(document.visibilityState==='visible',lastUse))void state.prepare();
+      },Math.max(0,nextCheck-Date.now()));
+      onCleanup(()=>window.clearTimeout(timer));
+    });
     effect(()=>{
       const owner=state.owner(),enabled=state.enabled();
       if(!owner||!enabled)return;
