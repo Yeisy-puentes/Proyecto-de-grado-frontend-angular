@@ -33,6 +33,9 @@ describe('Configuración centralizada', () => {
     f.detectChanges();
     const names=Array.from(f.nativeElement.querySelectorAll('nav a'),(a:Element)=>a.textContent?.trim());
     expect(names).toEqual(['Correo','Facturas y remisiones','Usuarios','Roles y permisos','Registrar pagos masivos','Uso sin conexión']);
+    const current = f.nativeElement.querySelector('.settings-tab[aria-current="page"]');
+    expect(current.id).toBe('config-tab-correo');
+    expect(f.nativeElement.querySelector('#settings-section').getAttribute('aria-labelledby')).toBe(current.id);
   });
   it('el administrador operativo ve facturas y pagos masivos; no consulta correo',async()=>{
     role='Administrador';

@@ -3,18 +3,25 @@
     <h1 id="settings-title" class="u-text-2xl u-font-bold u-text-navy">Configuración</h1>
     <p class="u-text-muted">Administra los ajustes de Interfajas en un solo lugar.</p>
   </header>
-  <nav class="settings-nav" aria-label="Secciones de configuración">
-    @for (section of sections(); track section.id) {
-      <a class="btn btn--outline" routerLink="/configuracion" [queryParams]="{ seccion: section.id }"
-        [class.selected]="selected() === section.id" [attr.aria-current]="selected() === section.id ? 'page' : null">{{ section.label }}</a>
-    }
-  </nav>
-  @switch (selected()) {
-    @case ('sin-conexion') { <app-offline-panel /> }
-    @case ('correo') { <app-configuracion-correo /> }
-    @case ('facturas') { <app-series-documentos /> }
-    @case ('usuarios') { <app-users /> }
-    @case ('pagos-masivos') { <app-pagos-masivos /> }
-    @case ('roles') { <app-roles /> }
+  @if (selected()) {
+    <div class="settings-folder">
+      <nav #settingsTabs class="settings-nav" aria-label="Secciones de configuración">
+        @for (section of sections(); track section.id) {
+          <a class="settings-tab" routerLink="/configuracion" [queryParams]="{ seccion: section.id }"
+            [id]="'config-tab-' + section.id" aria-controls="settings-section"
+            [attr.aria-current]="selected() === section.id ? 'page' : null">{{ section.label }}</a>
+        }
+      </nav>
+      <section class="settings-panel" id="settings-section" [attr.aria-labelledby]="'config-tab-' + selected()">
+        @switch (selected()) {
+          @case ('sin-conexion') { <app-offline-panel /> }
+          @case ('correo') { <app-configuracion-correo /> }
+          @case ('facturas') { <app-series-documentos /> }
+          @case ('usuarios') { <app-users /> }
+          @case ('pagos-masivos') { <app-pagos-masivos /> }
+          @case ('roles') { <app-roles /> }
+        }
+      </section>
+    </div>
   }
 </main>

@@ -2,7 +2,7 @@ import { OfflinePanel } from '../../core/offline/offline-panel';
 import { OfflineService } from '../../core/offline/offline.service';
 import { PagosMasivos } from './pagos-masivos';
 import { puedeRegistrarPagosMasivos } from '../../core/auth/pagos-masivos';
-import { Component, computed, effect, inject } from '@angular/core';
+import { afterRenderEffect, Component, computed, effect, ElementRef, inject, viewChild } from '@angular/core';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { AuthService } from '../../core/auth/auth.service';
@@ -18,9 +18,20 @@ import { ConfiguracionCorreo } from './correo';
 })
 export class Configuracion {
   private readonly auth = inject(AuthService);
+  private readonly tabs = viewChild<ElementRef<HTMLElement>>('settingsTabs');
   constructor(){
     const router=inject(Router),state=inject(OfflineService);
     effect(()=>{if(!state.online())void router.navigate(['/configuracion-sin-conexion'],{replaceUrl:true});});
+    afterRenderEffect(() => {
+      const nav = this.tabs()?.nativeElement;
+      const id = this.selected();
+      const active = id && nav?.querySelector<HTMLElement>('[aria-current="page"]');
+      if (!nav || !active) return;
+      const bounds = nav.getBoundingClientRect();
+      const tab = active.getBoundingClientRect();
+      if (tab.left < bounds.left) nav.scrollLeft += tab.left - bounds.left - 8;
+      else if (tab.right > bounds.right) nav.scrollLeft += tab.right - bounds.right + 8;
+    });
   }
   private readonly params = toSignal(inject(ActivatedRoute).queryParamMap);
   protected readonly sections = computed(() => {
