@@ -1,4 +1,5 @@
 import { Component, inject, signal } from '@angular/core';
+import { ConfirmService } from '../services/confirm.service';
 import { OfflineService } from './offline.service';
 
 @Component({
@@ -56,14 +57,23 @@ import { OfflineService } from './offline.service';
 export class OfflinePanel {
   protected readonly state=inject(OfflineService);
   protected readonly changing=signal(false);
+  private readonly confirm=inject(ConfirmService);
   protected async toggle(){
-    if(this.changing())return;
-    if(!this.state.enabled()){
-      if(!navigator.serviceWorker?.controller){this.state.message.set('La aplicación aún no está lista. Recarga con conexión.');return;}
-      if(!window.confirm('¿Este es un equipo de confianza? Interfajas guardará una copia de trabajo en este navegador. No lo actives en equipos compartidos.'))return;
-    }
+    if(this.changing()||!this.state.online())return;
     this.changing.set(true);
-    try{await this.state.toggle();}finally{this.changing.set(false);}
+    try{
+      if(!this.state.enabled()){
+        if(!navigator.serviceWorker?.controller){this.state.message.set('La aplicación aún no está lista. Recarga con conexión.');return;}
+        const aprobado=await this.confirm.ask({
+          tone:'warning',
+          title:'¿Este es un equipo de confianza?',
+          message:'Interfajas guardará en este navegador una copia de los datos que puedes consultar. No habilites esta opción en equipos compartidos.',
+          confirmLabel:'Habilitar en este equipo',
+        });
+        if(!aprobado||!this.state.online()||this.state.enabled())return;
+      }
+      await this.state.toggle();
+    }finally{this.changing.set(false);}
   }
   protected date(iso:string|number){return new Date(iso).toLocaleString('es-CO',{timeZone:'America/Bogota',day:'numeric',month:'short',hour:'numeric',minute:'2-digit'});}
 }
