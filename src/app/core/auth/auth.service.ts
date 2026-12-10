@@ -47,7 +47,7 @@ export class AuthService {
   }
 
   home(): string {
-    return ['/dashboard', '/arreglos', '/agenda', '/clientes', '/informes', '/pedidos', '/productos', '/series-documentos'].find(path => this.canView(path.slice(1))) ?? '/sin-acceso';
+    return ['/dashboard', '/arreglos', '/agenda', '/clientes', '/informes', '/pedidos', '/productos', '/confecciones', '/series-documentos'].find(path => this.canView(path.slice(1))) ?? '/sin-acceso';
   }
 
   async refreshAccess(): Promise<boolean> {

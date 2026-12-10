@@ -8,7 +8,7 @@ interface NavItem {
   path: string;
   label: string;
   screen?: string;
-  icon: 'dashboard' | 'repairs' | 'orders' | 'agenda' | 'clients' | 'reports' | 'roles' | 'products' | 'documents' | 'settings';
+  icon: 'dashboard' | 'repairs' | 'orders' | 'agenda' | 'clients' | 'reports' | 'roles' | 'products' | 'documents' | 'settings' | 'sewing';
 }
 
 @Component({
@@ -32,6 +32,7 @@ export class Sidebar {
     { path: '/clientes', label: 'Clientes', icon: 'clients' },
     { path: '/informes', label: 'Informes', icon: 'reports' },
     { path: '/productos', label: 'Productos', icon: 'products' },
+    { path: '/confecciones', label: 'Confecciones', icon: 'sewing' },
   ];
 
   protected readonly navItems = computed<NavItem[]>(() => {

@@ -56,6 +56,12 @@ export const routes: Routes = [
         loadComponent: () => import('./pages/clients/clients').then((m) => m.Clients),
       },
       {
+        path: 'confecciones',
+        data: { screen: 'confecciones' },
+        title: 'Confecciones · Interfajas',
+        loadComponent: () => import('./pages/confecciones/confecciones').then(m => m.Confecciones),
+      },
+      {
         path: 'productos',
         data: { screen: 'productos' },
         title: 'Productos · Interfajas',

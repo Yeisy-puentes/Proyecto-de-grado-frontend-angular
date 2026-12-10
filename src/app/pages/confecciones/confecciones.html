@@ -1,0 +1,178 @@
+<main class="u-container u-stack-6">
+ <header class="section-header section-header--flush">
+  <div><h2>Confecciones</h2><p>{{gestor() ? 'Producción de las confeccionistas, cruce de cuentas y pagos.' : 'Tu trabajo pendiente, lo que llevas hecho y tus pagos.'}}</p></div>
+ </header>
+
+ @if(error()){<p class="card card-pad-sm warn" role="alert">{{error()}}</p>}
+ @if(estado()){<p class="card card-pad-sm ok" role="status">{{estado()}}</p>}
+
+ @if(gestor()){
+  <section class="card card-pad-sm head" aria-label="Confeccionista">
+   <div class="field"><label for="conf-persona">Confeccionista</label>
+    <select class="input" id="conf-persona" [value]="persona()" #sel (change)="cambiarPersona(sel.value)">
+     @for(p of personas(); track p.id){<option [value]="p.id">{{p.nombre}}</option>}
+     @empty{<option value="">No hay confeccionistas. Crea un usuario con un rol que tenga "Confecciones: ver".</option>}
+    </select>
+   </div>
+  </section>
+ }
+
+ <nav class="tabs" aria-label="Secciones de confecciones">
+  <button type="button" [class.is-active]="pestana()==='trabajo'" (click)="elegir('trabajo')">Por hacer</button>
+  <button type="button" [class.is-active]="pestana()==='registros'" (click)="elegir('registros')">Registros</button>
+  <button type="button" [class.is-active]="pestana()==='cruce'" (click)="elegir('cruce')">Cruce de cuentas</button>
+  <button type="button" [class.is-active]="pestana()==='pagos'" (click)="elegir('pagos')">Pagos</button>
+  <button type="button" [class.is-active]="pestana()==='tarifas'" (click)="elegir('tarifas')">Precios</button>
+ </nav>
+
+ @if(['registros','cruce'].includes(pestana())){
+  <section class="card card-pad-sm grid" aria-label="Rango de fechas">
+   <div class="field"><label for="conf-desde">Desde</label><input class="input" id="conf-desde" type="date" #d [value]="desde()" (change)="cambiarRango(d.value, h.value)"></div>
+   <div class="field"><label for="conf-hasta">Hasta</label><input class="input" id="conf-hasta" type="date" #h [value]="hasta()" (change)="cambiarRango(d.value, h.value)"></div>
+  </section>
+ }
+
+ @switch(pestana()){
+  @case('trabajo'){
+   @if(resumen(); as r){
+    <section class="kpis" aria-label="Resumen">
+     <div class="card card-pad-sm"><span>Esta semana</span><strong>{{r.semana}}</strong><small>piezas hechas</small></div>
+     <div class="card card-pad-sm"><span>Sin pagar</span><strong>{{r.pendientes}}</strong><small>piezas</small></div>
+     <div class="card card-pad-sm"><span>Por cobrar</span><strong>{{r.por_cobrar | currency:'COP':'$':'1.0-2'}}</strong><small>pendiente de pago</small></div>
+    </section>
+   }
+   <section class="card card-pad stack" aria-label="Pedidos por hacer">
+    <h3 class="u-font-bold">Pedidos por hacer</h3>
+    @for(p of pendientes(); track p.id){
+     <article class="item head">
+      <div>
+       <p class="u-font-bold">#{{p.numero}} · {{p.producto}}</p>
+       <p class="u-text-sm u-text-muted">
+        {{p.cantidad || 1}} un.@if(p.talla){ · Talla {{p.talla}}}@if(p.modalidad==='a_medida'){ · A medida}
+        @if(p.fecha_prevista){ · Entrega {{p.fecha_prevista}}} · {{p.estado}}
+       </p>
+       @if(p.observaciones){<p class="u-text-sm">{{p.observaciones}}</p>}
+       <p class="u-text-sm">{{p.precio ? ('Se paga ' + ((+p.precio * (p.cantidad || 1)) | currency:'COP':'$':'1.0-2')) : 'Sin precio de confección asignado'}}</p>
+      </div>
+      <button type="button" class="btn btn--primary btn--sm" (click)="terminar(p)" [disabled]="ocupado() || !p.precio || !p.id_producto">Terminada</button>
+     </article>
+    }@empty{<p class="empty">No hay pedidos pendientes ni en confección.</p>}
+   </section>
+
+   <form class="card card-pad stack" #reg (submit)="$event.preventDefault(); registrar(reg)">
+    <h3 class="u-font-bold">Registrar trabajo sin pedido</h3>
+    <p class="u-text-sm u-text-muted">Para lo que hiciste y no está en la lista. {{gestor() ? '' : 'Se guarda con la fecha de hoy.'}}</p>
+    <div class="grid">
+     <div class="field"><label for="reg-producto">Producto</label>
+      <select class="input" id="reg-producto" name="producto" required>
+       <option value="">Selecciona…</option>
+       @for(t of conPrecio(); track t.id){<option [value]="t.id">{{t.nombre}} ({{t.precio | currency:'COP':'$':'1.0-2'}})</option>}
+      </select>
+     </div>
+     <div class="field"><label for="reg-cantidad">Cantidad</label><input class="input" id="reg-cantidad" name="cantidad" type="number" min="1" max="10000" step="1" value="1" required></div>
+     @if(gestor()){
+      <div class="field"><label for="reg-origen">¿Quién lo anota?</label>
+       <select class="input" id="reg-origen" name="origen">
+        <option value="administradora">Mi control (administradora)</option>
+        <option value="confeccionista">A nombre de la confeccionista</option>
+       </select>
+      </div>
+      <div class="field"><label for="reg-fecha">Fecha</label><input class="input" id="reg-fecha" name="fecha" type="date" [value]="hasta()"></div>
+     }
+    </div>
+    <div class="field"><label for="reg-obs">Observaciones (opcional)</label><input class="input" id="reg-obs" name="observaciones" maxlength="300" placeholder="Ej. faja rígida talla M"></div>
+    <div class="actions"><span></span><button type="submit" class="btn btn--primary" [disabled]="ocupado()">Registrar</button></div>
+   </form>
+  }
+
+  @case('registros'){
+   <section class="card card-pad stack" aria-label="Registros">
+    @for(r of registros(); track r.id){
+     <article class="item head">
+      <div>
+       <p class="u-font-bold">{{r.cantidad}} × {{r.producto}} <span class="tag" [class.tag--control]="r.estado==='Control'" [class.tag--pagado]="r.estado==='Pagado'">{{r.estado}}</span></p>
+       <p class="u-text-sm u-text-muted">{{r.fecha}}@if(gestor()){ · {{r.confeccionista}}} · {{r.origen==='administradora' ? 'Anotado por la administradora' : 'Anotado por la confeccionista'}}@if(r.pedido){ · Pedido #{{r.pedido}}}</p>
+       @if(r.observaciones){<p class="u-text-sm">{{r.observaciones}}</p>}
+      </div>
+      <div class="actions">
+       <span class="money">{{r.subtotal | currency:'COP':'$':'1.0-2'}}</span>
+       @if(r.estado!=='Pagado' && (gestor() || r.origen==='confeccionista')){<button type="button" class="btn btn--ghost btn--sm" (click)="borrar(r)" [disabled]="ocupado()">Borrar</button>}
+      </div>
+     </article>
+    }@empty{<p class="empty">No hay registros en esas fechas.</p>}
+   </section>
+  }
+
+  @case('cruce'){
+   @if(cruce(); as c){
+    <section class="card card-pad stack" aria-label="Cruce de cuentas">
+     <div class="head">
+      <h3 class="u-font-bold">Cruce de cuentas</h3>
+      <span [class.warn]="c.diferencias" [class.ok]="!c.diferencias">{{c.diferencias ? c.diferencias + ' diferencia(s)' : 'Todo cuadra'}}</span>
+     </div>
+     <div class="table-wrap">
+      <table class="cruce">
+       <thead><tr><th>Fecha</th><th>Producto</th><th>Confeccionista</th><th>Administradora</th><th>Diferencia</th><th>Por pagar</th></tr></thead>
+       <tbody>
+        @for(f of c.filas; track f.fecha + f.producto){
+         <tr [class.diff]="f.diferencia!==0">
+          <td>{{f.fecha}}</td><td>{{f.producto}}</td><td>{{f.confeccionista}}</td><td>{{f.administradora}}</td>
+          <td>{{f.diferencia > 0 ? '+' : ''}}{{f.diferencia}}</td><td>{{f.por_pagar | currency:'COP':'$':'1.0-2'}}</td>
+         </tr>
+        }@empty{<tr><td colspan="6">No hay registros en esas fechas.</td></tr>}
+       </tbody>
+      </table>
+     </div>
+     <p class="u-text-sm u-text-muted">Se paga lo que anotó la confeccionista. Si hay una diferencia, corrígela en "Registros" (borrando o agregando) antes de pagar.</p>
+     <p class="total">Total por pagar: <strong>{{c.total_por_pagar | currency:'COP':'$':'1.0-2'}}</strong></p>
+     @if(gestor()){
+      <form class="grid" #pago (submit)="$event.preventDefault(); pagar(pago)">
+       <div class="field"><label for="pago-metodo">Forma de pago</label>
+        <select class="input" id="pago-metodo" name="metodo" required>
+         @for(t of tiposPago(); track t.id_tipo_pago){<option [value]="t.id_tipo_pago">{{t.tipo_pago}}</option>}
+        </select>
+       </div>
+       <div class="field"><label for="pago-obs">Observaciones (opcional)</label><input class="input" id="pago-obs" name="observaciones" maxlength="300"></div>
+       <button type="submit" class="btn btn--primary" [disabled]="ocupado() || c.total_por_pagar==='0.00'">Registrar pago</button>
+      </form>
+     }
+    </section>
+   }@else{<p class="empty">Selecciona una confeccionista.</p>}
+  }
+
+  @case('pagos'){
+   <section class="card card-pad stack" aria-label="Historial de pagos">
+    @for(p of pagos(); track p.id){
+     <article class="item head">
+      <div>
+       <p class="u-font-bold">{{p.fecha_pago}} · {{p.forma_pago}}</p>
+       <p class="u-text-sm u-text-muted">@if(gestor()){{{p.confeccionista}} · }{{p.cantidad}} piezas · del {{p.desde}} al {{p.hasta}}</p>
+       @if(p.observaciones){<p class="u-text-sm">{{p.observaciones}}</p>}
+      </div>
+      <span class="money">{{p.total | currency:'COP':'$':'1.0-2'}}</span>
+     </article>
+    }@empty{<p class="empty">Todavía no hay pagos registrados.</p>}
+   </section>
+  }
+
+  @case('tarifas'){
+   <section class="card card-pad stack" aria-label="Precios de confección">
+    <div class="head">
+     <h3 class="u-font-bold">Lo que se paga por cada producto</h3>
+     <div class="field"><label for="tarifa-filtro">Buscar</label><input class="input" id="tarifa-filtro" #ft (input)="filtroTarifa.set(ft.value)" placeholder="Nombre o referencia"></div>
+    </div>
+    @for(t of tarifasVisibles(); track t.id){
+     <article class="item head">
+      <div><p class="u-font-bold">{{t.nombre}}</p><p class="u-text-sm u-text-muted">{{t.referencia}}</p></div>
+      @if(gestor()){
+       <form class="actions" #tf (submit)="$event.preventDefault(); guardarTarifa(t, precio.value)">
+        <input class="input precio" type="number" min="0" step="1" #precio [value]="t.precio ?? ''" placeholder="Sin precio" [attr.aria-label]="'Precio de confección de ' + t.nombre">
+        <button type="submit" class="btn btn--cyan btn--sm" [disabled]="ocupado()">Guardar</button>
+       </form>
+      }@else{<span class="money">{{t.precio ? (t.precio | currency:'COP':'$':'1.0-2') : 'Sin precio'}}</span>}
+     </article>
+    }@empty{<p class="empty">No hay productos en el catálogo.</p>}
+   </section>
+  }
+ }
+</main>
