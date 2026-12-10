@@ -32,7 +32,7 @@ export const offlineInterceptor:HttpInterceptorFn=(req,next)=>{
       }catch(e){
         if(!(e instanceof HttpErrorResponse)||![0,502,503,504].includes(e.status)||!sameSession())throw e;
         const copy=await loadOperational(owner,authz).catch(()=>undefined);
-        if(copy&&Date.now()-copy.at<cacheAge&&sameSession()){
+        if(copy&&Date.now()-(copy.verifiedAt??copy.at)<cacheAge&&sameSession()){
           const result=readOperationalCopy(copy,path);
           if(result!==undefined)return new HttpResponse({body:result,url:req.url,status:200});
         }
@@ -78,6 +78,7 @@ export const offlineInterceptor:HttpInterceptorFn=(req,next)=>{
       const r=await firstValueFrom(next(req.clone({body})).pipe(filter(e=>e instanceof HttpResponse)));
       // If local deletion fails after acknowledgement, retry uses the same operation ID.
       await completeOperation(key).catch(()=>{});
+      queue.scheduleRefresh();
       void queue.refresh().catch(()=>{});
       return r;
     }catch(e){

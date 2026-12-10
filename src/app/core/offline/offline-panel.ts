@@ -21,11 +21,13 @@ import { OfflineService } from './offline.service';
         <span class="u-text-sm u-font-semibold" role="status">{{state.enabled()?'Activo en este equipo':'Desactivado'}}</span>
       </div>
       @if(state.enabled()){
-        @if(state.preparing()){<p role="status">Preparando copia operativa. Mantén abierta la aplicación.</p>}
-        @else if(state.copyReady()){<p role="status">Copia operativa lista · {{date(state.copyReady()!)}}</p>}
+        @if(state.preparing()&&!state.copyReady()){<p role="status">Preparando copia operativa. Mantén abierta la aplicación.</p>}
+        @else if(state.copyReady()){
+          <p role="status">Copia operativa lista · {{date(state.copyReady()!)}}</p>
+          <p class="u-text-sm u-text-muted">Última comprobación: {{date(state.lastVerified()!)}}. La copia se comprueba mientras usas Interfajas. Si dejas de usarla, se pausa y se reanuda al volver.</p>
+        }
         @else {<p class="u-text-sm u-text-muted">La copia completa aún no está disponible en este equipo.</p>}
         <div class="u-flex u-flex-wrap u-gap-3">
-          <button class="btn btn--outline btn--sm" type="button" [disabled]="state.preparing() || !state.online()" (click)="state.prepare(true)">Actualizar copia local</button>
           @if(state.pending().length){
             <button class="btn btn--outline btn--sm" type="button" [disabled]="state.busy() || !state.online()" (click)="state.sync()">Sincronizar ahora</button>
           }

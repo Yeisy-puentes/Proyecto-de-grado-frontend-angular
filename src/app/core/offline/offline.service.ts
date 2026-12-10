@@ -1,13 +1,14 @@
+import { COPY_REFRESH_MS } from './activity-window';
 import { HttpClient, HttpContext, HttpContextToken, HttpErrorResponse } from '@angular/common/http';
 import { Injectable, computed, inject, signal } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 import { environment } from '../../../environments/environment';
 import { AuthService } from '../auth/auth.service';
 import { allPending, clearSnapshots, completeOperation, markIssue, Pending } from './offline-db';
-import { OperationalCopy } from './operational-copy';
-import { loadOperational,permissionFingerprint,purgeOperational,saveOperational } from './operational-store';
+import { CopyResponse, mergeCopy } from './operational-refresh';
+import { loadOperational,markOperationalVerified,permissionFingerprint,purgeOperational,saveOperational } from './operational-store';
 import { localRepairs } from './local-repairs';
-import { offlineEnabled, setOfflineEnabled } from './offline-policy';
+import { cacheAge, offlineEnabled, setOfflineEnabled } from './offline-policy';
 
 export const localRepairLabel = new HttpContextToken<string>(()=>'');
 export const replay = new HttpContextToken(()=>false);
@@ -30,45 +31,56 @@ export class OfflineService {
   readonly busy=signal(false);
   readonly connected=signal(true);
   readonly online=computed(()=>this.connected()&&this.auth.disponibleEnServidor());
-  async checkConnection(){
+  async checkConnection(checkCopy=true){
     if(!this.owner()||!this.connected())return;
     if(this.pending().some(r=>!r.issue)){await this.sync();return;}
-    await this.auth.refreshAccess(false);
+    const wasOnline=this.online();
+    if(await this.auth.refreshAccess(false)&&this.enabled()&&checkCopy)await this.prepare(!wasOnline);
   }
   readonly message=signal('');
   readonly preparing=signal(false);
-  private readonly lastCopy=signal<{owner:string;scope:string;at:number}|null>(null);
+  private readonly lastCopy=signal<{owner:string;scope:string;at:number;checkedAt:number}|null>(null);
   readonly copyReady=computed(()=>{
     const saved=this.lastCopy();
     const user=this.auth.user();
-    return saved && user && saved.scope===permissionFingerprint(user) && saved.owner===this.owner() && Date.now()-saved.at<12*60*60*1000 ? saved.at:null;
+    return saved && user && saved.scope===permissionFingerprint(user) && saved.owner===this.owner() && Date.now()-saved.checkedAt<cacheAge ? saved.at:null;
   });
-  private copyEnabledForSession=true;
+  readonly lastVerified=computed(()=>this.copyReady()?this.lastCopy()!.checkedAt:null);
+  private refreshAfter=0;
+  private forbiddenScope='';
+  scheduleRefresh(){this.refreshAfter=0;}
   async prepare(force=false){
     const u=this.auth.user(),owner=this.owner(),token=this.auth.token();
-    if(!u||!owner||!this.enabled()||!navigator.onLine||this.preparing()||(!force&&!this.copyEnabledForSession))return;
-    const scope=permissionFingerprint(u);
-    if(this.copyReady()&&!force&&Date.now()-this.copyReady()!<60*60*1000)return;
+    if(!u||!owner||!this.enabled()||!navigator.onLine||this.preparing())return;
+    const scope=permissionFingerprint(u),key=owner+':'+scope;
+    if(this.forbiddenScope===key||!force&&Date.now()<this.refreshAfter)return;
     this.preparing.set(true);
-    try{
+    this.refreshAfter=Date.now()+COPY_REFRESH_MS;
+    const apply=async()=>{
+      if(token!==this.auth.token()||!this.enabled())return;
       const stored=await loadOperational(owner,scope);
-      if(stored){
-        this.lastCopy.set({owner,scope,at:stored.at});
-        if(!force&&Date.now()-stored.at<60*60*1000)return;
-      }
-      const body=await firstValueFrom(this.http.get<OperationalCopy>(environment.apiUrl+'/sin-conexion/copia',{timeout:90000}));
+      if(stored)this.lastCopy.set({owner,scope,at:stored.at,checkedAt:stored.verifiedAt??stored.at});
+      const headers:Record<string,string>=stored?.manifest?{'X-Interfajas-Copia':JSON.stringify(stored.manifest)}:{};
+      const body=await firstValueFrom(this.http.get<CopyResponse>(environment.apiUrl+'/sin-conexion/copia',{headers,timeout:90000}));
       const now=this.auth.user();
       if(!now||token!==this.auth.token()||owner!==this.owner()||!this.enabled()||permissionFingerprint(now)!==scope)return;
-      if(body.version!==2||!body.access||!Number.isFinite(body.at))throw new Error('Versión de copia incorrecta');
-      await saveOperational(owner,scope,body);
-      if(this.enabled()&&owner===this.owner()){this.lastCopy.set({owner,scope,at:body.at});this.message.set('');}
-      else await purgeOperational(owner);
+      const checkedAt=Date.now(),result=mergeCopy(stored,body);
+      if(result.changed)await saveOperational(owner,scope,result.copy,checkedAt);
+      else await markOperationalVerified(owner,scope,result.copy,checkedAt);
+      if(this.enabled()&&owner===this.owner()){
+        this.lastCopy.set({owner,scope,at:result.copy.at,checkedAt});
+        this.message.set('');
+      }else await purgeOperational(owner);
+    };
+    try{
+      if(navigator.locks)await navigator.locks.request('interfajas-copy-'+owner,{ifAvailable:true},lock=>lock?apply():undefined);
+      else await apply();
     }catch(e){
       if(e instanceof HttpErrorResponse&&(e.status===404||e.status===403)){
-        this.copyEnabledForSession=false;
-        this.message.set('La copia completa no está habilitada para esta sesión. Solo quedan disponibles las vistas consultadas.');
-      }else if(force||!this.copyReady()){
-        this.message.set('No se pudo preparar la copia completa. Reintenta con conexión y espacio disponible.');
+        this.forbiddenScope=key;
+        this.message.set('La copia no está habilitada para esta sesión.');
+      }else if(!this.copyReady()){
+        this.message.set('La copia no se pudo preparar. Se intentará nuevamente con el servidor disponible.');
       }
     }finally{this.preparing.set(false);}
   }
@@ -86,7 +98,7 @@ export class OfflineService {
       if(this.enabled() && this.pending().length){this.message.set('Primero sincroniza o revisa los registros pendientes.');return;}
       if(this.enabled()){
         await clearSnapshots(owner); await purgeOperational(owner);
-        this.lastCopy.set(null); setOfflineEnabled(owner,false);
+        this.lastCopy.set(null); this.refreshAfter=0; this.forbiddenScope=''; setOfflineEnabled(owner,false);
       }
       else {
         if(!await this.auth.refreshAccess() || owner!==this.owner())return;
@@ -128,7 +140,7 @@ export class OfflineService {
       if(navigator.locks)await navigator.locks.request('interfajas-sync-'+owner,{ifAvailable:true},lock=>lock?run():undefined);
       else await run();
     } catch {this.message.set('No se pudo verificar la cola local.');}
-    finally {this.busy.set(false);await this.refresh().catch(()=>{});if(synced&&this.copyReady())void this.prepare(true);}
+    finally {this.busy.set(false);await this.refresh().catch(()=>{});if(synced)void this.prepare(true);}
   }
   async dismiss(row:Pending) {
     if(row.owner!==this.owner()||!row.issue||this.busy()||

@@ -1,8 +1,9 @@
+import type {CopyManifest} from './operational-refresh';
 import {readOfflineReport} from './operational-reports';
 
 /** Versioned, allowlisted API projections. These rows do not contain account records. */
 type Row=Record<string, any>;
-export type OperationalCopy={version:2;at:number;access:{
+export type OperationalCopy={version:2;at:number;verifiedAt?:number;manifest?:CopyManifest;access:{
   contacts:boolean;repairs:boolean;orders:boolean;products:boolean;agenda:boolean;dashboard:boolean;reports?:boolean;
 }} & Partial<Record<'clients'|'repairs'|'payments'|'orders'|'documents'|'orderPayments'|'measurements'|'products'|'stock'|'inventory'|'paymentTypes'|'states'|'reminders'|'reportRepairs'|'reportPayments'|'reportOrders'|'reportOrderPayments'|'reportReceivables',Row[]>>;
 const num=(x:unknown)=>Number(x)||0;

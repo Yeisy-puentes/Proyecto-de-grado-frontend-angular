@@ -1,6 +1,17 @@
 import type { OperationalCopy } from './operational-copy';
+import { sameManifest } from './operational-refresh';
 
 type Saved={owner:string;scope:string;copy:OperationalCopy};
+type Verification={owner:string;scope:string;checkedAt:number;manifest:OperationalCopy['manifest']};
+const verificationKey=(owner:string)=>owner+':checked';
+let channel:BroadcastChannel|undefined;
+function shared(){
+  if(!channel&&typeof BroadcastChannel!=='undefined'){
+    channel=new BroadcastChannel('interfajas-copy-state');
+    channel.onmessage=()=>memo=undefined;
+  }
+  return channel;
+}
 let opening:Promise<IDBDatabase>|undefined;
 let memo:Saved|undefined;
 function open():Promise<IDBDatabase>{
@@ -27,18 +38,35 @@ async function transact<T>(mode:IDBTransactionMode, fn:(s:IDBObjectStore)=>IDBRe
 export function permissionFingerprint(user:{nombre_rol:string;permisos?:string[]|null}):string{
   return JSON.stringify([user.nombre_rol,[...(user.permisos??[])].sort()]);
 }
-export async function saveOperational(owner:string,scope:string,copy:OperationalCopy){
-  const row={owner,scope,copy};
-  await transact('readwrite',s=>s.put(row));
+export async function saveOperational(owner:string,scope:string,copy:OperationalCopy,checkedAt:number){
+  const row={owner,scope,copy:{...copy,verifiedAt:checkedAt}};
+  await transact('readwrite',s=>{
+    s.delete(verificationKey(owner));
+    return s.put(row);
+  });
   memo=row;
+  shared()?.postMessage('copy');
+}
+export async function markOperationalVerified(owner:string,scope:string,copy:OperationalCopy,checkedAt:number){
+  await transact('readwrite',s=>s.put({owner:verificationKey(owner),scope,checkedAt,manifest:copy.manifest} satisfies Verification));
+  memo={owner,scope,copy:{...copy,verifiedAt:checkedAt}};
+  shared()?.postMessage('copy');
 }
 export async function loadOperational(owner:string,scope:string):Promise<OperationalCopy|undefined>{
-  const row=memo?.owner===owner?memo:await transact<Saved|undefined>('readonly',s=>s.get(owner));
+  shared();
+  if(memo?.owner===owner&&memo.scope===scope)return memo.copy;
+  const [row,check]=await Promise.all([
+    transact<Saved|undefined>('readonly',s=>s.get(owner)),
+    transact<Verification|undefined>('readonly',s=>s.get(verificationKey(owner)))
+  ]);
   if(row?.scope!==scope||row.copy?.version!==2)return;
-  memo=row;
-  return row.copy;
+  const copy=check?.scope===scope&&sameManifest(row.copy.manifest,check.manifest)
+    ?{...row.copy,verifiedAt:Math.max(row.copy.verifiedAt??0,check.checkedAt)}:row.copy;
+  memo={owner,scope,copy};
+  return copy;
 }
 export async function purgeOperational(owner:string):Promise<void>{
   if(memo?.owner===owner)memo=undefined;
-  await transact('readwrite',s=>s.delete(owner));
+  await transact('readwrite',s=>{s.delete(verificationKey(owner));return s.delete(owner);});
+  shared()?.postMessage('copy');
 }
