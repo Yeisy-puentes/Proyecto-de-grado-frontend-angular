@@ -4,6 +4,8 @@ import { defer, filter, firstValueFrom, from } from 'rxjs';
 import { environment } from '../../../environments/environment';
 import { cacheSnapshot, completeOperation, getSnapshot, getSnapshots, markIssue, queueOperation } from './offline-db';
 import { cacheAge, canReadOffline, offlineEnabled, offlineWrite, pendingMessage } from './offline-policy';
+import { readOperationalCopy } from './operational-copy';
+import { loadOperational, permissionFingerprint } from './operational-store';
 import { clientsFromSnapshots } from './offline-clients';
 import { localRepairLabel, OfflineService, replay } from './offline.service';
 import { AuthService } from '../auth/auth.service';
@@ -18,7 +20,7 @@ export const offlineInterceptor:HttpInterceptorFn=(req,next)=>{
   const sameSession=()=>token===auth.token()&&String(auth.user()?.sub)===owner&&offlineEnabled(owner);
   if(req.method==='GET'&&canReadOffline(path)){
     const u=auth.user()!;
-    const authz=JSON.stringify([u.nombre_rol,[...(u.permisos??[])].sort()]);
+    const authz=permissionFingerprint(u);
     const key=JSON.stringify([owner,authz,path]);
     return defer(()=>from((async()=>{
       try{
@@ -29,6 +31,11 @@ export const offlineInterceptor:HttpInterceptorFn=(req,next)=>{
         return response;
       }catch(e){
         if(!(e instanceof HttpErrorResponse)||e.status!==0||!sameSession())throw e;
+        const copy=await loadOperational(owner,authz).catch(()=>undefined);
+        if(copy&&Date.now()-copy.at<cacheAge&&sameSession()){
+          const result=readOperationalCopy(copy,path);
+          if(result!==undefined)return new HttpResponse({body:result,url:req.url,status:200});
+        }
         if(path.startsWith('/clientes?')){
           const local=clientsFromSnapshots(await getSnapshots(owner).catch(()=>[]),owner,authz,path);
           if(local&&sameSession())return new HttpResponse({body:local,url:req.url,status:200});

@@ -11,7 +11,7 @@ export function setOfflineEnabled(owner: string, enabled: boolean): void {
 export function canReadOffline(path: string): boolean {
   if (/^\/pagos\?id_arreglo=-?\d+$/.test(path)) return true;
   if (/^\/(clientes|arreglos)(?:\?|$)/.test(path) && !/[?&](buscar|pagina|id_cliente|fecha_entrega)=/.test(path)) return false;
-  return /^\/(?:agenda-entregas|dashboard-entregas(?:\/(?:resumen|detalle))?|recordatorios|estados|tipos-pago|clientes(?:\/\d+)?|arreglos(?:\/-?\d+)?|pedidos-productos(?:\/(?:catalogo|clientes\/\d+))?|medidas-clientes\/\d+|ventas-productos\/(?:catalogo|clientes\/\d+))(?:\?|$)/.test(path);
+  return /^\/(?:agenda-entregas|dashboard-entregas(?:\/(?:resumen|detalle))?|recordatorios|estados|tipos-pago|clientes(?:\/\d+)?|arreglos(?:\/-?\d+)?|pedidos-productos(?:\/(?:catalogo|clientes\/\d+))?|catalogo-productos(?:\/\d+\/inventario)?|medidas-clientes\/\d+|ventas-productos\/(?:catalogo|clientes\/\d+))(?:\?|$)/.test(path);
 }
 export function offlineWrite(path: string, body: Record<string,unknown>): string | null {
   if (path === '/arreglos') return 'Nuevo arreglo';

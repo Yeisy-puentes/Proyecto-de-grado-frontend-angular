@@ -1,5 +1,6 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import { cacheAge, offlineEnabled } from '../offline/offline-policy';
+import { purgeOperational } from '../offline/operational-store';
 import { clearSnapshots } from '../offline/offline-db';
 import { inicialesCliente } from '../utils/iniciales-cliente';
 import { HttpClient } from '@angular/common/http';
@@ -116,7 +117,10 @@ export class AuthService {
 
   logout(): void {
     const user=this.userState();
-    if(this.isBrowser && user)void clearSnapshots(String(user.sub)).catch(()=>{});
+    if(this.isBrowser && user){
+      void clearSnapshots(String(user.sub)).catch(()=>{});
+      void purgeOperational(String(user.sub)).catch(()=>{});
+    }
     this.remove(VERIFIED_KEY);
     this.tokenState.set(null);
     this.userState.set(null);

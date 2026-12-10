@@ -11,7 +11,10 @@ import { OfflineService } from './offline.service';
         } @else {
           <details>
             <summary>{{state.connected()?'Modo sin conexión disponible':'Sin conexión'}} · {{state.pending().length}} {{state.pending().length===1?'pendiente':'pendientes'}}</summary>
-            <p>Los datos consultados recientemente están disponibles en este equipo. Los registros locales no tienen número definitivo hasta sincronizarse.</p>
+            @if(state.preparing()){<p role="status">Preparando copia operativa. Mantén abierta la aplicación.</p>}
+            @else if(state.copyReady()){<p role="status">Copia operativa lista · {{date(state.copyReady()!)}}</p>}
+            @else {<p>Por ahora, solo están disponibles las vistas consultadas recientemente.</p>}
+            <p>Los registros locales no tienen número definitivo hasta sincronizarse.</p>
             <ul>
               @for (row of state.pending(); track row.key) {
                 <li>{{row.title}} · {{date(row.created)}} · {{row.key.slice(-8)}}
@@ -23,7 +26,8 @@ import { OfflineService } from './offline.service';
               }
             </ul>
             <button type="button" [disabled]="state.busy() || !state.connected()" (click)="state.sync()">Sincronizar ahora</button>
-            <button type="button" [disabled]="state.busy() || !state.connected()" (click)="state.toggle()">Desactivar en este equipo</button>
+            <button type="button" [disabled]="state.preparing() || !state.connected()" (click)="state.prepare(true)">Actualizar copia local</button>
+            <button type="button" [disabled]="state.busy() || state.preparing() || !state.connected()" (click)="state.toggle()">Desactivar en este equipo</button>
           </details>
         }
         @if (state.message()) {<p role="status">{{state.message()}}</p>}
@@ -43,7 +47,7 @@ export class OfflinePanel implements OnInit {
   constructor(){
     effect(()=>{
       if(!this.state.enabled())return;
-      untracked(()=>{void this.state.refresh().catch(()=>{});void this.state.sync();});
+      untracked(()=>{void this.state.refresh().catch(()=>{});void this.state.sync();void this.state.prepare();});
     });
   }
   ngOnInit(){
@@ -52,13 +56,14 @@ export class OfflinePanel implements OnInit {
       this.state.connected.set(navigator.onLine);
       if(document.visibilityState==='visible')void this.state.sync();
     };
-    window.addEventListener('online',update);
+    const online=()=>{update();void this.state.prepare();};
+    window.addEventListener('online',online);
     window.addEventListener('offline',update);
     document.addEventListener('visibilitychange',update);
     const retry=window.setInterval(()=>{if(this.state.pending().some(r=>!r.issue))update();},30000);
     update();
     this.destroy.onDestroy(()=>{
-      window.removeEventListener('online',update);
+      window.removeEventListener('online',online);
       window.removeEventListener('offline',update);
       document.removeEventListener('visibilitychange',update);
       window.clearInterval(retry);
@@ -72,5 +77,5 @@ export class OfflinePanel implements OnInit {
       void this.state.toggle();
     }
   }
-  protected date(iso:string){return new Date(iso).toLocaleString('es-CO',{timeZone:'America/Bogota',day:'numeric',month:'short',hour:'numeric',minute:'2-digit'});}
+  protected date(iso:string|number){return new Date(iso).toLocaleString('es-CO',{timeZone:'America/Bogota',day:'numeric',month:'short',hour:'numeric',minute:'2-digit'});}
 }

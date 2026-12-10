@@ -4,6 +4,8 @@ import { firstValueFrom } from 'rxjs';
 import { environment } from '../../../environments/environment';
 import { AuthService } from '../auth/auth.service';
 import { allPending, clearSnapshots, completeOperation, markIssue, Pending } from './offline-db';
+import { OperationalCopy } from './operational-copy';
+import { loadOperational,permissionFingerprint,purgeOperational,saveOperational } from './operational-store';
 import { localRepairs } from './local-repairs';
 import { offlineEnabled, setOfflineEnabled } from './offline-policy';
 
@@ -26,6 +28,42 @@ export class OfflineService {
   readonly busy=signal(false);
   readonly connected=signal(true);
   readonly message=signal('');
+  readonly preparing=signal(false);
+  private readonly lastCopy=signal<{owner:string;scope:string;at:number}|null>(null);
+  readonly copyReady=computed(()=>{
+    const saved=this.lastCopy();
+    const user=this.auth.user();
+    return saved && user && saved.scope===permissionFingerprint(user) && saved.owner===this.owner() && Date.now()-saved.at<12*60*60*1000 ? saved.at:null;
+  });
+  private copyEnabledForSession=true;
+  async prepare(force=false){
+    const u=this.auth.user(),owner=this.owner(),token=this.auth.token();
+    if(!u||!owner||!this.enabled()||!navigator.onLine||this.preparing()||(!force&&!this.copyEnabledForSession))return;
+    const scope=permissionFingerprint(u);
+    if(this.copyReady()&&!force&&Date.now()-this.copyReady()!<60*60*1000)return;
+    this.preparing.set(true);
+    try{
+      const stored=await loadOperational(owner,scope);
+      if(stored){
+        this.lastCopy.set({owner,scope,at:stored.at});
+        if(!force&&Date.now()-stored.at<60*60*1000)return;
+      }
+      const body=await firstValueFrom(this.http.get<OperationalCopy>(environment.apiUrl+'/sin-conexion/copia',{timeout:90000}));
+      const now=this.auth.user();
+      if(!now||token!==this.auth.token()||owner!==this.owner()||!this.enabled()||permissionFingerprint(now)!==scope)return;
+      if(body.version!==1||!body.access||!Number.isFinite(body.at))throw new Error('Versión de copia incorrecta');
+      await saveOperational(owner,scope,body);
+      if(this.enabled()&&owner===this.owner()){this.lastCopy.set({owner,scope,at:body.at});this.message.set('');}
+      else await purgeOperational(owner);
+    }catch(e){
+      if(e instanceof HttpErrorResponse&&(e.status===404||e.status===403)){
+        this.copyEnabledForSession=false;
+        this.message.set('La copia completa no está habilitada para esta sesión. Solo quedan disponibles las vistas consultadas.');
+      }else if(force||!this.copyReady()){
+        this.message.set('No se pudo preparar la copia completa. Reintenta con conexión y espacio disponible.');
+      }
+    }finally{this.preparing.set(false);}
+  }
   async refresh() {
     const owner=this.owner();
     if(!owner)return;
@@ -38,7 +76,10 @@ export class OfflineService {
     try {
       await this.refresh();
       if(this.enabled() && this.pending().length){this.message.set('Primero sincroniza o revisa los registros pendientes.');return;}
-      if(this.enabled()){await clearSnapshots(owner);setOfflineEnabled(owner,false);}
+      if(this.enabled()){
+        await clearSnapshots(owner); await purgeOperational(owner);
+        this.lastCopy.set(null); setOfflineEnabled(owner,false);
+      }
       else {
         if(!await this.auth.refreshAccess() || owner!==this.owner())return;
         const persistent=await navigator.storage?.persist?.();
@@ -47,6 +88,7 @@ export class OfflineService {
         this.message.set(persistent ? 'Modo sin conexión activado en este equipo.' : 'Activado. El navegador no garantizó conservar el almacenamiento si necesita espacio.');
       }
       this.preference.update(n=>n+1);
+      if(this.enabled())await this.prepare(true);
     } catch {this.message.set('No se pudo cambiar la configuración local.');}
   }
   async sync() {
@@ -54,6 +96,7 @@ export class OfflineService {
     if(!owner||!this.enabled()||this.busy()||!navigator.onLine)return;
     this.busy.set(true);
     const token=this.auth.token();
+    let synced=false;
     const run=async()=>{
       if(!await this.auth.refreshAccess() || owner!==this.owner()||token!==this.auth.token())return;
       for(const row of await allPending(owner)){
@@ -61,6 +104,7 @@ export class OfflineService {
         try {
           await firstValueFrom(this.http.post(environment.apiUrl+row.path,row.body,{context:new HttpContext().set(replay,true)}));
           await completeOperation(row.key);
+          synced=true;
           if (row.path==='/arreglos'||row.path==='/pagos') this.repairSync.update(n=>n+1);
         } catch(e) {
           if(e instanceof HttpErrorResponse && [400,403,404,409,410,422].includes(e.status)){
@@ -74,7 +118,7 @@ export class OfflineService {
       if(navigator.locks)await navigator.locks.request('interfajas-sync-'+owner,{ifAvailable:true},lock=>lock?run():undefined);
       else await run();
     } catch {this.message.set('No se pudo verificar la cola local.');}
-    finally {this.busy.set(false);await this.refresh().catch(()=>{});}
+    finally {this.busy.set(false);await this.refresh().catch(()=>{});if(synced&&this.copyReady())void this.prepare(true);}
   }
   async dismiss(row:Pending) {
     if(row.owner!==this.owner()||!row.issue||this.busy()||
