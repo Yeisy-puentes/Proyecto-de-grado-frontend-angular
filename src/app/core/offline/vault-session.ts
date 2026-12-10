@@ -1,5 +1,6 @@
 import { newVault, unlockVault, type VaultIdentity } from './offline-crypto';
 import { addVaultDescriptor, readVaultDescriptor } from './vault-store';
+import { hasLegacyPending } from './legacy-enrollment';
 
 export type VaultSession = { identity: VaultIdentity; key: CryptoKey };
 let session: VaultSession | undefined;
@@ -46,6 +47,8 @@ export async function openVaultSession(owner: string, password: string, enrolled
     return;
   }
   if (!enrolledDevice || !/^[0-9a-f]{32}$/.test(enrolledDevice)) throw new VaultLocked();
+  if(await hasLegacyPending(owner))throw new Error('Sincroniza los cambios de la versión anterior antes de habilitar el cifrado.');
+  if (generation!==started) throw new VaultLocked();
   const identity = {owner,device:enrolledDevice};
   const {key,wrapped} = await newVault(identity,password);
   if (generation!==started) throw new VaultLocked();

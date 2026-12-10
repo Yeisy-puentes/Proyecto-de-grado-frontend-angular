@@ -133,14 +133,36 @@ async function main() {
       await t.cacheSnapshot({key:savedPath,owner,at:15,body:[marker]});
       const page=(await t.getSnapshot(owner,savedPath))?.body[0];
       const fallback=(await t.getSnapshots(owner)).length;
-      const blockedQueue=await t.queueOperation({owner,key:owner+':1',path:'/clientes'}).then(()=>false,e=>e.message.includes('cola cifrada'));
+      const draft={owner,key:owner+':client1',path:'/clientes',body:{operacion:'client1',nombre_completo:marker,cedula:'test-only'},
+        title:'Nuevo cliente',created:'2026-12-10T00:00:00Z'};
+      await t.queueOperation(draft);
+      await t.queueOperation(draft);
+      const edited=await t.editUnsentClient(owner,'client1',{nombre_completo:marker+' actualizado'});
+      const reservation=await t.solicitudNumeros(owner,'arreglo',1,1);
+      await t.guardarNumeros(owner,reservation,[{dispositivo:device,token:'d'.repeat(32),numero:'26009'}]);
       t.lockVaultSession();
       const locked = await t.loadOperational(owner,scope).then(()=>false,e=>e.constructor.name==='VaultLocked');
       const refused = await t.openVaultSession(owner,'otra contraseña').then(()=>false,()=>true);
       const legacyCopies = (await indexedDB.databases()).filter(db=>['interfajas-copia-operativa-v1','interfajas-local-v1'].includes(db.name)).length;
-      return {wrongScope:!!wrongScope, marker:initial.clients[0].nombre_completo, verifiedAt:initial.verifiedAt, locked, refused,legacyCopies,page,fallback,blockedQueue};
+      return {wrongScope:!!wrongScope, marker:initial.clients[0].nombre_completo, verifiedAt:initial.verifiedAt, locked, refused,legacyCopies,page,fallback,edited:edited.body.nombre_completo};
     },fixture);
-    assert.deepEqual(protectedState,{wrongScope:false,marker:fixture.marker,verifiedAt:11,locked:true,refused:true,legacyCopies:0,page:fixture.marker,fallback:1,blockedQueue:true});
+    assert.deepEqual(protectedState,{wrongScope:false,marker:fixture.marker,verifiedAt:11,locked:true,refused:true,legacyCopies:0,page:fixture.marker,fallback:1,edited:fixture.marker+' actualizado'});
+    await context.setOffline(false);
+    await reopened.evaluate(async ({identity,password})=>window.vaultTest.openVaultSession(identity.owner,password),fixture);
+    const contender=await context.newPage();await contender.goto(url);
+    await contender.evaluate(async ({identity,password})=>window.vaultTest.openVaultSession(identity.owner,password),fixture);
+    async function reserve(page, i) {
+      return page.evaluate(async ({identity,marker,i})=>{
+        const t=window.vaultTest, owner=identity.owner, op='arreglo'+i;
+        try {
+          const saved=await t.queueOperation({owner,key:owner+':'+op,path:'/arreglos',title:'Nuevo arreglo',
+            created:'2026-12-10T00:01:00Z',body:{operacion:op,descripcion:marker}},true);
+          return saved.body.reserva_numero.numero;
+        } catch(e) {return e.constructor.name;}
+      },{...fixture,i});
+    }
+    const contested=await Promise.all([reserve(reopened,1),reserve(contender,2)]);
+    assert.deepEqual(contested.slice().sort(),['26009','SinNumerosReservados']);
     await context.close();
     context = await chromium.launchPersistentContext(directory,options);
     const afterRestart = context.pages()[0];
@@ -151,9 +173,24 @@ async function main() {
       const owner=identity.owner;
       const startsLocked=await t.loadOperational(owner,'scope-A').then(()=>false,()=>true);
       await t.openVaultSession(owner,password);
-      return {startsLocked,valid:(await t.loadOperational(owner,'scope-A'))?.verifiedAt};
+      const journal=await t.allPending(owner);
+      const repair=journal.find(row=>row.path==='/arreglos');
+      const number=repair.body.reserva_numero.numero;
+      const left=await t.numerosDisponibles(owner,'arreglo');
+      await t.completeRepair(repair,17);
+      const reference=await t.syncedRepairId(owner,repair.body.operacion);
+      const remaining=(await t.allPending(owner)).map(row=>row.path);
+      return {startsLocked,valid:(await t.loadOperational(owner,'scope-A'))?.verifiedAt, number, left, reference,remaining};
     },fixture);
-    assert.deepEqual(unlocked,{startsLocked:true,valid:11});
+    assert.deepEqual(unlocked,{startsLocked:true,valid:11,number:'26009',left:0,reference:17,remaining:['/clientes']});
+    await afterRestart.evaluate(async ({password})=>{
+      const t=window.vaultTest, owner='99', device='e'.repeat(32);
+      await t.queueOperation({owner,key:owner+':old',path:'/clientes',title:'Nuevo cliente',
+        created:'2026-12-10T00:00:00Z',body:{operacion:'old',cedula:'old-test',nombre_completo:'Prueba anterior'}});
+      const blocked=await t.openVaultSession(owner,password,device)
+        .then(()=>false,e=>e.message.includes('versión anterior'));
+      if(!blocked || (await t.allPending(owner)).length!==1)throw new Error('El alta debe conservar los cambios previos.');
+    },fixture);
     console.log('Chromium: reserva y cola atómicas, copia cifrada y desbloqueo tras reiniciar.');
   } finally {
     await context?.close();
