@@ -117,7 +117,7 @@ describe('Historial de arreglos: pagos posteriores a la entrega', () => {
     fixture.detectChanges();
     expect(ask).toHaveBeenCalledWith(expect.objectContaining({ confirmLabel: 'Registrar pago' }));
     expect(ask.mock.calls[0][0].message).not.toContain('marcar');
-    expect(create).toHaveBeenCalledExactlyOnceWith(8, 10000, DEFAULT_PAYMENT_METHOD);
+    expect(create).toHaveBeenCalledExactlyOnceWith(8, 10000, DEFAULT_PAYMENT_METHOD, 10000);
     expect(success).toHaveBeenCalledWith('Pago registrado para R8.');
     expect(repairs()[0]).toMatchObject({ status: 'entregado', fechaRealEntrega: '2026-12-09', balance: 0 });
     await vi.waitFor(() => {

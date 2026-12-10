@@ -1,0 +1,26 @@
+export const pendingMessage = 'Guardado en este equipo. Pendiente de sincronizar.';
+const prefix = 'interfajas.sin-conexion.';
+export const cacheAge = 12 * 60 * 60 * 1000;
+export function offlineEnabled(owner: string): boolean {
+  try { return localStorage.getItem(prefix + owner) === '1'; } catch { return false; }
+}
+export function setOfflineEnabled(owner: string, enabled: boolean): void {
+  if (enabled) localStorage.setItem(prefix + owner, '1');
+  else localStorage.removeItem(prefix + owner);
+}
+export function canReadOffline(path: string): boolean {
+  if (/^\/pagos\?id_arreglo=-?\d+$/.test(path)) return true;
+  if (/^\/(clientes|arreglos)(?:\?|$)/.test(path) && !/[?&](buscar|pagina|id_cliente|fecha_entrega)=/.test(path)) return false;
+  return /^\/(?:agenda-entregas|dashboard-entregas(?:\/(?:resumen|detalle))?|recordatorios|estados|tipos-pago|clientes(?:\/\d+)?|arreglos(?:\/-?\d+)?|pedidos-productos(?:\/(?:catalogo|clientes\/\d+))?|medidas-clientes\/\d+|ventas-productos\/(?:catalogo|clientes\/\d+))(?:\?|$)/.test(path);
+}
+export function offlineWrite(path: string, body: Record<string,unknown>): string | null {
+  if (path === '/arreglos') return 'Nuevo arreglo';
+  if (path === '/pagos') return 'Abono de arreglo';
+  if (/^\/ventas-productos\/clientes\/\d+$/.test(path)) return 'Nueva venta';
+  if (/^\/pedidos-productos\/clientes\/\d+\/\d+\/movimientos$/.test(path) && body['accion'] === 'abono') return 'Abono de pedido';
+  return null;
+}
+export function isOfflinePending(e: unknown): boolean {
+  return typeof e === 'object' && e !== null && 'error' in e &&
+    (e.error as {codigo?:string}|null)?.codigo === 'PENDIENTE_LOCAL';
+}

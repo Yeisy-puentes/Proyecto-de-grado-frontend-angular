@@ -1,3 +1,4 @@
+import { isOfflinePending, pendingMessage } from '../../core/offline/offline-policy';
 import { preferenciaTamanoPagina } from '../../core/utils/tamano-pagina';
 import { Paginacion } from '../../core/models/paginacion.model';
 import { EditarPrecio } from '../../shared/components/editar-precio/editar-precio';
@@ -356,7 +357,7 @@ export class Repairs implements OnDestroy {
     }
     this.savingPayment.set(true);
     try {
-      await this.paymentService.create(repair.id, amount, method);
+      await this.paymentService.create(repair.id, amount, method, repair.balance);
       const remaining = repair.balance - amount;
       this.toast.success(
         remaining > 0
@@ -365,6 +366,7 @@ export class Repairs implements OnDestroy {
       );
       this.paymentRepair.set(null);
     } catch (err) {
+      if (isOfflinePending(err)) { this.toast.success(pendingMessage); this.paymentRepair.set(null); return; }
       this.toast.error(apiErrorMessage(err, 'No se pudo registrar el pago'));
     } finally {
       this.savingPayment.set(false);
@@ -562,6 +564,7 @@ export class Repairs implements OnDestroy {
       }
       this.repairModalOpen.set(false);
     } catch (err) {
+      if (isOfflinePending(err)) { this.toast.success(pendingMessage); this.repairModalOpen.set(false); return; }
       this.toast.error(apiErrorMessage(err, 'No se pudo guardar el arreglo'));
     } finally {
       this.saving.set(false);

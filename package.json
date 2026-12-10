@@ -6,6 +6,7 @@
     "start": "ng serve",
     "build": "ng build",
     "build:azure": "ng build --configuration azure",
+    "build:offline": "ng build --configuration production,bluehosting && node scripts/build-offline.mjs",
     "watch": "ng build --watch --configuration development",
     "test": "ng test",
     "serve:ssr:fronted-interfajas": "node dist/fronted-interfajas/server/server.mjs"

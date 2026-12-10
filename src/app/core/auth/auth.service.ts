@@ -1,3 +1,6 @@
+import { HttpErrorResponse } from '@angular/common/http';
+import { cacheAge, offlineEnabled } from '../offline/offline-policy';
+import { clearSnapshots } from '../offline/offline-db';
 import { inicialesCliente } from '../utils/iniciales-cliente';
 import { HttpClient } from '@angular/common/http';
 import { Injectable, PLATFORM_ID, computed, inject, signal } from '@angular/core';
@@ -8,6 +11,7 @@ import { environment } from '../../../environments/environment';
 import { ApiLoginResponse, ApiUsuario } from '../models/api.model';
 
 const TOKEN_KEY = 'interfajas.token';
+const VERIFIED_KEY = 'interfajas.verificado';
 const USER_KEY = 'interfajas.usuario';
 
 @Injectable({ providedIn: 'root' })
@@ -31,6 +35,7 @@ export class AuthService {
     this.userState.set(res.usuario);
     this.write(TOKEN_KEY, res.token);
     this.write(USER_KEY, JSON.stringify(res.usuario));
+    this.write(VERIFIED_KEY, String(Date.now()));
   }
 
   canView(screen: string): boolean {
@@ -50,15 +55,22 @@ export class AuthService {
     return ['/dashboard', '/arreglos', '/agenda', '/clientes', '/informes', '/pedidos', '/productos', '/series-documentos'].find(path => this.canView(path.slice(1))) ?? '/sin-acceso';
   }
 
-  async refreshAccess(): Promise<boolean> {
+  async refreshAccess(allowOffline = false): Promise<boolean> {
     const current = this.tokenState();
     try {
-      const user = await firstValueFrom(this.http.get<ApiUsuario>(environment.apiUrl + '/auth/me'));
+      const user = await firstValueFrom(this.http.get<ApiUsuario>(environment.apiUrl + '/auth/me', {timeout:7000}));
       if (current !== this.tokenState()) return false;
       this.userState.set(user);
       this.write(USER_KEY, JSON.stringify(user));
+      this.write(VERIFIED_KEY, String(Date.now()));
       return true;
-    } catch {
+    } catch (error) {
+      const cached=this.userState();
+      if (allowOffline && current===this.tokenState() && error instanceof HttpErrorResponse && error.status===0 &&
+          cached && offlineEnabled(String(cached.sub)) && this.isAuthenticated() &&
+          Date.now()-Number(this.read(VERIFIED_KEY))<cacheAge) return true;
+      // A temporary connection failure is not a logout; never permit a write replay on it.
+      if (error instanceof HttpErrorResponse && error.status===0) return false;
       if (current === this.tokenState()) {
         this.userState.set(null);
         this.remove(USER_KEY);
@@ -103,6 +115,9 @@ export class AuthService {
   }
 
   logout(): void {
+    const user=this.userState();
+    if(this.isBrowser && user)void clearSnapshots(String(user.sub)).catch(()=>{});
+    this.remove(VERIFIED_KEY);
     this.tokenState.set(null);
     this.userState.set(null);
     this.remove(TOKEN_KEY);

@@ -1,3 +1,4 @@
+import { isOfflinePending, pendingMessage } from '../../core/offline/offline-policy';
 import { preferenciaTamanoPagina } from '../../core/utils/tamano-pagina';
 import { EditarPrecio } from '../../shared/components/editar-precio/editar-precio';
 import { inicialesCliente } from '../../core/utils/iniciales-cliente';
@@ -427,7 +428,7 @@ export class ClientDetail implements OnInit {
     if (!ok || this.busy()) return;
     this.busy.set(true);
     try {
-      const payment = await this.paymentService.create(repair.id, amount, method);
+      const payment = await this.paymentService.create(repair.id, amount, method, repair.balance);
       if (this.expandedId() === repair.id) {
         this.payments.update((list) => [...list.filter(p => p.id !== payment.id), payment]);
         this.paymentMethod.set(DEFAULT_PAYMENT_METHOD);
@@ -437,6 +438,7 @@ export class ClientDetail implements OnInit {
         : `Pago registrado. ${repair.code} quedó entregado.`);
     } catch (err) {
       // El backend valida que el monto no supere el saldo pendiente.
+      if (isOfflinePending(err)) { this.toast.success(pendingMessage); this.expandedId.set(null); return; }
       this.toast.error(apiErrorMessage(err, 'No se pudo registrar el pago'));
     } finally {
       this.busy.set(false);

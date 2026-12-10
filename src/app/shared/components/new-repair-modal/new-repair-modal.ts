@@ -1,3 +1,4 @@
+import { isOfflinePending, pendingMessage } from '../../../core/offline/offline-policy';
 import { HORA_ENTREGA_SUGERIDA, siguienteDiaHabil } from '../../../core/utils/calendario-colombia';
 import { DateHolidaysDirective } from '../date-picker-dialog/date-holidays.directive';
 import { Component, inject, input, output, signal } from '@angular/core';
@@ -79,6 +80,7 @@ export class NewRepairModal {
       this.toast.success(`Arreglo ${repair.code} registrado.`);
       this.created.emit(repair);
     } catch (err) {
+      if (isOfflinePending(err)) { this.toast.success(pendingMessage); this.close.emit(); return; }
       this.toast.error(apiErrorMessage(err, 'No se pudo guardar el arreglo'));
     } finally {
       this.saving.set(false);

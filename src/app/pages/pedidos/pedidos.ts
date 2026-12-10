@@ -1,3 +1,4 @@
+import { isOfflinePending, pendingMessage } from '../../core/offline/offline-policy';
 import { preferenciaTamanoPagina } from '../../core/utils/tamano-pagina';
 import { inicialesCliente } from '../../core/utils/iniciales-cliente';
 import { EditarPrecio } from '../../shared/components/editar-precio/editar-precio';
@@ -251,7 +252,7 @@ export class Pedidos {
   this.http.post<{notificacion?:{enviado:boolean;motivo?:string}}>(url,{...data,operacion}).subscribe({
    next:r=>{this.claves.delete(clave);form?.reset();alGuardar?.();if(url===this.endpoint){this.producto.set(null);this.modalidad.set('talla');}this.guardando.set(false);this.estado.set(msg+(r.notificacion?.enviado?' Correo enviado al cliente.':''));
     this.avisoCorreo.set(r.notificacion?.enviado===false?r.notificacion.motivo??'No se pudo enviar el correo.':'');this.cargar();},
-   error:(e:HttpErrorResponse)=>{this.guardando.set(false);if(e.status>=400&&e.status<500)this.claves.delete(clave);this.error.set(typeof e.error?.error==='string'?e.error.error:'No se pudo confirmar. Revisa el pedido antes de repetir.');}
+   error:(e:HttpErrorResponse)=>{this.guardando.set(false);if(isOfflinePending(e)){this.claves.delete(clave);form?.reset();alGuardar?.();this.estado.set(pendingMessage);return;}if(e.status>=400&&e.status<500)this.claves.delete(clave);this.error.set(typeof e.error?.error==='string'?e.error.error:'No se pudo confirmar. Revisa el pedido antes de repetir.');}
   });
  }
  protected guardar(form:HTMLFormElement){
@@ -279,7 +280,7 @@ export class Pedidos {
 
  private enviarMovimiento(pedido:Pedido,accion:string,monto:string,metodo:string,form:HTMLFormElement|null):void{
   this.enviar(this.base+'/clientes/'+pedido.cliente_id+'/'+pedido.id+'/movimientos',form,
-   {accion,monto,metodo:Number(monto)>0?metodo:undefined},accion==='listo'?'Pedido marcado como listo.':accion==='confeccion'?'Pedido en confección.':'Pedido actualizado.',
+   {accion,monto,metodo:Number(monto)>0?metodo:undefined,...(accion==='abono'&&this.saldo(pedido)!==null?{saldo_esperado:this.saldo(pedido)!.toFixed(2)}:{})},accion==='listo'?'Pedido marcado como listo.':accion==='confeccion'?'Pedido en confección.':'Pedido actualizado.',
    ()=>this.movimientos.update(m=>{const copia={...m};delete copia[pedido.id];return copia;}));
  }
 }

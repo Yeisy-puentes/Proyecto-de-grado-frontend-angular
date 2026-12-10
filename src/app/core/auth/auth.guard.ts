@@ -21,7 +21,8 @@ export const livePermissionGuard: CanActivateChildFn = async (route) => {
   const router = inject(Router);
   if (!auth.isAuthenticated()) return router.createUrlTree(['/login']);
   if (route.routeConfig?.path === 'sin-acceso') return true;
-  if (!await auth.refreshAccess()) return router.createUrlTree([auth.isAuthenticated() ? '/sin-acceso' : '/login']);
+  const offlinePaths = ['inicio','dashboard','arreglos','agenda','clientes','clientes/:id','clientes/:id/pedidos','clientes/:id/medidas','pedidos'];
+  if (!await auth.refreshAccess(offlinePaths.includes(route.routeConfig?.path ?? ''))) return router.createUrlTree([auth.isAuthenticated() ? '/sin-acceso' : '/login']);
   if (route.routeConfig?.path === 'inicio') return router.createUrlTree([auth.home()]);
   const screen = route.data['screen'] as string | undefined;
   return !screen || auth.canView(screen) ? true : router.createUrlTree(['/sin-acceso']);

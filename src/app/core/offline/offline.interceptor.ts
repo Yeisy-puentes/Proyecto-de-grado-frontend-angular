@@ -1,0 +1,76 @@
+import { HttpErrorResponse, HttpInterceptorFn, HttpResponse } from '@angular/common/http';
+import { inject } from '@angular/core';
+import { defer, filter, firstValueFrom, from } from 'rxjs';
+import { environment } from '../../../environments/environment';
+import { cacheSnapshot, completeOperation, getSnapshot, getSnapshots, markIssue, queueOperation } from './offline-db';
+import { cacheAge, canReadOffline, offlineEnabled, offlineWrite, pendingMessage } from './offline-policy';
+import { clientsFromSnapshots } from './offline-clients';
+import { OfflineService, replay } from './offline.service';
+import { AuthService } from '../auth/auth.service';
+
+export const offlineInterceptor:HttpInterceptorFn=(req,next)=>{
+  const auth=inject(AuthService);
+  const id=auth.user()?.sub;
+  const owner=id==null?'':String(id);
+  if(!req.url.startsWith(environment.apiUrl+'/')||!owner||!auth.isAuthenticated()||!offlineEnabled(owner)||req.context.get(replay))return next(req);
+  const path=req.urlWithParams.slice(environment.apiUrl.length);
+  const token=auth.token();
+  const sameSession=()=>token===auth.token()&&String(auth.user()?.sub)===owner&&offlineEnabled(owner);
+  if(req.method==='GET'&&canReadOffline(path)){
+    const u=auth.user()!;
+    const authz=JSON.stringify([u.nombre_rol,[...(u.permisos??[])].sort()]);
+    const key=JSON.stringify([owner,authz,path]);
+    return defer(()=>from((async()=>{
+      try{
+        const response=await firstValueFrom(next(req).pipe(filter(e=>e instanceof HttpResponse)));
+        if(response instanceof HttpResponse && sameSession() && JSON.stringify(response.body)?.length<160000){
+          await cacheSnapshot({key,owner,at:Date.now(),body:response.body}).catch(()=>{});
+        }
+        return response;
+      }catch(e){
+        if(!(e instanceof HttpErrorResponse)||e.status!==0||!sameSession())throw e;
+        if(path.startsWith('/clientes?')){
+          const local=clientsFromSnapshots(await getSnapshots(owner).catch(()=>[]),owner,authz,path);
+          if(local&&sameSession())return new HttpResponse({body:local,url:req.url,status:200});
+        }
+        const saved=await getSnapshot(key).catch(()=>undefined);
+        if(!saved||Date.now()-saved.at>cacheAge||!sameSession())throw e;
+        return new HttpResponse({body:saved.body,url:req.url,status:200});
+      }
+    })()));
+  }
+  const title=req.method==='POST'&&req.body!==null&&typeof req.body==='object' ? offlineWrite(path,req.body as Record<string,unknown>) : null;
+  if(!title)return next(req);
+  const queue=inject(OfflineService);
+  return defer(()=>from((async()=>{
+    const body=JSON.parse(JSON.stringify(req.body)) as Record<string,unknown>;
+    body['operacion']??=crypto.randomUUID().replaceAll('-','');
+    const created=new Date().toISOString();
+    if(path==='/arreglos')body['registrado_local']=created;
+    if(path.endsWith('/movimientos'))body['fecha_pago_local']=new Date(Date.now()-18000000).toISOString().slice(0,10);
+    const key=owner+':'+body['operacion'];
+    if(!sameSession())throw new HttpErrorResponse({status:401,error:{error:'La sesión cambió. Vuelve a iniciar sesión.'}});
+    await queueOperation({owner,key,path,body,created,title}).catch(()=>{
+      throw new HttpErrorResponse({status:507,error:{error:'No se pudo guardar en este equipo. El movimiento no se envió.'}});
+    });
+    const queued=()=>{
+      void queue.refresh().catch(()=>{});
+      return new HttpErrorResponse({status:202,error:{codigo:'PENDIENTE_LOCAL',error:pendingMessage}});
+    };
+    if(!navigator.onLine||!sameSession())throw queued();
+    try{
+      const r=await firstValueFrom(next(req.clone({body})).pipe(filter(e=>e instanceof HttpResponse)));
+      // If local deletion fails after acknowledgement, retry uses the same operation ID.
+      await completeOperation(key).catch(()=>{});
+      void queue.refresh().catch(()=>{});
+      return r;
+    }catch(e){
+      if(e instanceof HttpErrorResponse && e.status>=400&&e.status<500 && ![401,408,429].includes(e.status)){
+        // Definitive online validation errors remain editable in the original form.
+        await completeOperation(key).catch(()=>markIssue(key,'Rechazado por el servidor; verifica antes de volver a registrar.').catch(()=>{}));
+        throw e;
+      }
+      throw queued();
+    }
+  })()));
+};

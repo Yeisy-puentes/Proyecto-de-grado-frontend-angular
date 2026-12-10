@@ -1,3 +1,4 @@
+import { isOfflinePending, pendingMessage } from '../../../core/offline/offline-policy';
 import { Paginacion } from '../../../core/models/paginacion.model';
 import { preferenciaTamanoPagina } from '../../../core/utils/tamano-pagina';
 import { EncabezadoHistorial } from '../encabezado-historial/encabezado-historial';
@@ -124,7 +125,7 @@ export class HistorialCompras{
  protected readonly guardandoCobro=signal(false);
  protected readonly errorCobro=signal('');
  protected readonly pendienteVerificacion=signal(false);
- private movimiento: {pedido:string; monto:string; metodo:string; operacion:string}|null=null;
+ private movimiento: {pedido:string; monto:string; metodo:string; saldo:string; operacion:string}|null=null;
  private secuencia=0;
  private pedidoClave='';
  private consulta=0;
@@ -217,11 +218,11 @@ export class HistorialCompras{
      confirmLabel:'Registrar pago',tone:'warning'});
     if(!aprobado||cliente!==this.cliente())return;
     const tipo=String(await this.metodos.methodId(metodo));
-    this.movimiento={pedido:p.id,monto:decimal(monto),metodo:tipo,operacion:crypto.randomUUID().replaceAll('-','')};
+    this.movimiento={pedido:p.id,monto:decimal(monto),metodo:tipo,saldo:decimal(saldo),operacion:crypto.randomUUID().replaceAll('-','')};
    }
-   const {pedido,monto:valor,metodo:tipo,operacion}=this.movimiento;
+   const {pedido,monto:valor,metodo:tipo,operacion,saldo:saldoEsperado}=this.movimiento;
    await firstValueFrom(this.http.post(environment.apiUrl+'/pedidos-productos/clientes/'+cliente+'/'+pedido+'/movimientos',
-    {accion:'abono',monto:valor,metodo:tipo,operacion}));
+    {accion:'abono',monto:valor,metodo:tipo,operacion,saldo_esperado:saldoEsperado}));
    if(cliente!==this.cliente())return;
    this.movimiento=null;this.cobro.set(null);this.pendienteVerificacion.set(false);
    this.estado.set('Pago registrado para el pedido #'+p.numero+'.');
@@ -229,6 +230,7 @@ export class HistorialCompras{
    this.paginaSaldos.update(n=>Math.min(n,Math.max(1,Math.ceil(this.pendientes().length/this.porPaginaSaldo))));
   }catch(e){
    if(cliente!==this.cliente())return;
+   if(isOfflinePending(e)){this.movimiento=null;this.cobro.set(null);this.pendienteVerificacion.set(false);this.estado.set(pendingMessage);return;}
    if(this.movimiento && (!(e instanceof HttpErrorResponse)||e.status===0||e.status>=500)){
     this.pendienteVerificacion.set(true);
     this.errorCobro.set('No se pudo confirmar el pago. Reintenta el mismo registro para evitar duplicarlo.');
@@ -363,7 +365,7 @@ export class HistorialCompras{
    if(!this.pedidoClave)this.pedidoClave=Array.from(crypto.getRandomValues(new Uint8Array(16)),x=>x.toString(16).padStart(2,'0')).join('');
    const r=await firstValueFrom(this.http.post<{id:string;numero:string}>(this.base+'/clientes/'+cliente,{...data,lineas,abono,operacion:this.pedidoClave}));
    this.ventaRegistrada.emit();this.pedidoClave='';this.nueva.set(false);this.estado.set('Venta registrada: '+this.nombreDocumento(String(data['tipo']))+' '+r.numero+'.');this.paginaDocumentos.set(1);await this.cargar(cliente);
-  }catch(e){if(e instanceof HttpErrorResponse&&e.status>=400&&e.status<500)this.pedidoClave='';this.mensaje(e);}finally{this.ocupado.set(false);}
+  }catch(e){if(isOfflinePending(e)){this.pedidoClave='';this.nueva.set(false);this.estado.set(pendingMessage);return;}if(e instanceof HttpErrorResponse&&e.status>=400&&e.status<500)this.pedidoClave='';this.mensaje(e);}finally{this.ocupado.set(false);}
  }
  protected async asociar(form:HTMLFormElement,pedido:string){
   if(this.ocupado())return;

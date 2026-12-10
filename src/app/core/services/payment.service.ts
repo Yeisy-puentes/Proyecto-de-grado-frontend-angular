@@ -1,3 +1,4 @@
+import { isOfflinePending } from '../offline/offline-policy';
 import { HttpClient, HttpParams } from '@angular/common/http';
 import { Injectable, computed, inject, signal } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
@@ -52,7 +53,7 @@ export class PaymentService {
   private readonly operaciones = new Map<string,string>();
 
   /** Registra un pago y actualiza el saldo del arreglo. */
-  async create(repairId: number, amount: number, method: PaymentMethod): Promise<Payment> {
+  async create(repairId: number, amount: number, method: PaymentMethod, saldoEsperado?: number): Promise<Payment> {
     const body: ApiPagoInput = {
       monto: amount,
       fecha_pago: todayKey(),
@@ -64,14 +65,14 @@ export class PaymentService {
     this.operaciones.set(clave, operacion);
     let payment: Payment;
     try {
-      payment = mapPayment(await firstValueFrom(this.http.post<ApiPago>(this.url, {...body,operacion})));
+      payment = mapPayment(await firstValueFrom(this.http.post<ApiPago>(this.url, {...body,operacion,saldo_esperado:saldoEsperado})));
     } catch (error: any) {
-      if (error.status >= 400 && error.status < 500) this.operaciones.delete(clave);
+      if (isOfflinePending(error) || error.status >= 400 && error.status < 500) this.operaciones.delete(clave);
       throw error;
     }
     this.paymentsState.update((list) => [...list.filter(p => p.id !== payment.id), payment]);
-    await this.repairService.refresh(repairId);
     this.operaciones.delete(clave);
+    await this.repairService.refresh(repairId).catch(()=>{});
     return payment;
   }
 
