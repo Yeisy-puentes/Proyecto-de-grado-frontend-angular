@@ -1,5 +1,5 @@
-import { OfflinePanel } from '../../core/offline/offline-panel';
-import { Component, ElementRef, computed, inject, signal } from '@angular/core';
+import { OfflineService } from '../../core/offline/offline.service';
+import { Component, DestroyRef, ElementRef, computed, effect, inject, signal, untracked } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { DatePipe } from '@angular/common';
 import { ActivatedRouteSnapshot, NavigationEnd, Router, RouterLink } from '@angular/router';
@@ -14,7 +14,7 @@ import { StatusBadge } from '../../shared/components/status-badge/status-badge';
 
 @Component({
   selector: 'app-topbar',
-  imports: [OfflinePanel, RouterLink, DatePipe, CopCurrencyPipe, Time12Pipe, StatusBadge],
+  imports: [RouterLink, DatePipe, CopCurrencyPipe, Time12Pipe, StatusBadge],
   templateUrl: './topbar.html',
   styleUrl: './topbar.css',
   host: {
@@ -25,6 +25,39 @@ import { StatusBadge } from '../../shared/components/status-badge/status-badge';
 export class Topbar {
   protected readonly layout = inject(LayoutService);
   protected readonly auth = inject(AuthService);
+  protected readonly offline=inject(OfflineService);
+  constructor(){
+    if(typeof window==='undefined')return;
+    const destroy=inject(DestroyRef),state=this.offline;
+    const update=()=>{
+      state.connected.set(navigator.onLine);
+      if(document.visibilityState==='visible')void state.checkConnection();
+    };
+    const online=()=>{
+      update();
+      void state.prepare();
+    };
+    const unavailable=()=>state.connected.set(false);
+    window.addEventListener('online',online);
+    window.addEventListener('offline',unavailable);
+    document.addEventListener('visibilitychange',update);
+    const interval=window.setInterval(update,15000);
+    state.connected.set(navigator.onLine);
+    effect(()=>{
+      const owner=state.owner(),enabled=state.enabled();
+      if(!owner||!enabled)return;
+      untracked(()=>{
+        void state.refresh().then(()=>state.sync()).catch(()=>{});
+        void state.prepare();
+      });
+    });
+    destroy.onDestroy(()=>{
+      window.removeEventListener('online',online);
+      window.removeEventListener('offline',unavailable);
+      document.removeEventListener('visibilitychange',update);
+      window.clearInterval(interval);
+    });
+  }
   private readonly repairService = inject(RepairService);
 
   private readonly router = inject(Router);

@@ -10,6 +10,7 @@
     }
   </nav>
   @switch (selected()) {
+    @case ('sin-conexion') { <app-offline-panel /> }
     @case ('correo') { <app-configuracion-correo /> }
     @case ('facturas') { <app-series-documentos /> }
     @case ('usuarios') { <app-users /> }

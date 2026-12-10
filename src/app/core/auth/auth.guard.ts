@@ -35,6 +35,6 @@ export const livePermissionGuard: CanActivateChildFn = async (route) => {
 
 export const settingsGuard: CanActivateFn = () => {
   const auth = inject(AuthService);
-  return (puedeRegistrarPagosMasivos(auth.user()?.nombre_rol) || auth.canView('series-documentos'))
+  return (auth.puedePrepararDispositivo() || puedeRegistrarPagosMasivos(auth.user()?.nombre_rol) || auth.canView('series-documentos'))
     ? true : inject(Router).createUrlTree(['/sin-acceso']);
 };

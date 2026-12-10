@@ -38,7 +38,7 @@ export class Sidebar {
 
   protected readonly navItems = computed<NavItem[]>(() => {
     const pages = this.baseNav.filter(item => this.auth.canView(item.screen ?? item.path.slice(1)));
-    return puedeRegistrarPagosMasivos(this.auth.user()?.nombre_rol) || this.auth.canView('series-documentos')
+    return this.auth.puedePrepararDispositivo() || puedeRegistrarPagosMasivos(this.auth.user()?.nombre_rol) || this.auth.canView('series-documentos')
       ? [...pages, { path: '/configuracion', label: 'Configuración', icon: 'settings' }] : pages;
   });
 

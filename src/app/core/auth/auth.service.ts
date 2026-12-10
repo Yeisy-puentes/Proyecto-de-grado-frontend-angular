@@ -45,6 +45,10 @@ export class AuthService {
     return this.level(screen, 'ver');
   }
 
+  puedePrepararDispositivo(): boolean {
+    return ['dashboard','arreglos','agenda','clientes','informes','pedidos','productos'].some(screen=>this.canView(screen));
+  }
+
   canManage(screen: string): boolean {
     return this.level(screen, 'gestionar');
   }

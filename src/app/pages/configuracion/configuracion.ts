@@ -1,6 +1,8 @@
+import { OfflinePanel } from '../../core/offline/offline-panel';
+import { OfflineService } from '../../core/offline/offline.service';
 import { PagosMasivos } from './pagos-masivos';
 import { puedeRegistrarPagosMasivos } from '../../core/auth/pagos-masivos';
-import { Component, computed, DestroyRef, inject } from '@angular/core';
+import { Component, computed, effect, inject } from '@angular/core';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { AuthService } from '../../core/auth/auth.service';
@@ -10,30 +12,24 @@ import { Roles } from '../roles/roles';
 import { ConfiguracionCorreo } from './correo';
 
 @Component({
-  imports: [RouterLink, SeriesDocumentos, Users, Roles, ConfiguracionCorreo, PagosMasivos],
+  imports: [RouterLink, SeriesDocumentos, Users, Roles, ConfiguracionCorreo, PagosMasivos, OfflinePanel],
   templateUrl: './configuracion.html',
   styleUrl: './configuracion.css',
 })
 export class Configuracion {
   private readonly auth = inject(AuthService);
   constructor(){
-    const router=inject(Router), destroy=inject(DestroyRef);
-    if(typeof window==='undefined')return;
-    let active=true;
-    const close=()=>{if(active)void router.navigate(['/configuracion-sin-conexion'],{replaceUrl:true});};
-    const check=async()=>{if(!await this.auth.refreshAccess(false)&&this.auth.isAuthenticated()&&!this.auth.disponibleEnServidor())close();};
-    window.addEventListener('offline',close);
-    const interval=window.setInterval(()=>void check(),12000);
-    destroy.onDestroy(()=>{active=false;window.removeEventListener('offline',close);window.clearInterval(interval);});
+    const router=inject(Router),state=inject(OfflineService);
+    effect(()=>{if(!state.online())void router.navigate(['/configuracion-sin-conexion'],{replaceUrl:true});});
   }
   private readonly params = toSignal(inject(ActivatedRoute).queryParamMap);
   protected readonly sections = computed(() => {
     const all = [{ id: 'correo', label: 'Correo' }, { id: 'facturas', label: 'Facturas y remisiones' },
       { id: 'usuarios', label: 'Usuarios' }, { id: 'roles', label: 'Roles y permisos' },
-      { id: 'pagos-masivos', label: 'Registrar pagos masivos' }];
+      { id: 'pagos-masivos', label: 'Registrar pagos masivos' }, { id: 'sin-conexion', label: 'Uso sin conexión' }];
     const rol = this.auth.user()?.nombre_rol;
     if (rol === 'Superadministrador') return all;
-    return all.filter(s => (s.id === 'facturas' && this.auth.canView('series-documentos')) ||
+    return all.filter(s => (s.id === 'sin-conexion' && this.auth.puedePrepararDispositivo()) || (s.id === 'facturas' && this.auth.canView('series-documentos')) ||
       (s.id === 'pagos-masivos' && puedeRegistrarPagosMasivos(rol)));
   });
   protected readonly selected = computed(() => {

@@ -20,7 +20,7 @@ describe('Configuración centralizada', () => {
     role = 'Superadministrador';
     TestBed.configureTestingModule({providers:[
       provideHttpClient(), provideHttpClientTesting(), provideRouter([]),
-      {provide:AuthService,useValue:{user:()=>({nombre_rol:role}),canView:(s:string)=>s==='series-documentos',canManage:()=>true}},
+      {provide:AuthService,useValue:{user:()=>({nombre_rol:role,sub:1}),canView:(s:string)=>s==='series-documentos'&&role!=='Empleado',canManage:()=>true,puedePrepararDispositivo:()=>true,disponibleEnServidor:()=>true,isAuthenticated:()=>true}},
     ]});
     http = TestBed.inject(HttpTestingController);
   });
@@ -32,7 +32,7 @@ describe('Configuración centralizada', () => {
     await f.whenStable();
     f.detectChanges();
     const names=Array.from(f.nativeElement.querySelectorAll('nav a'),(a:Element)=>a.textContent?.trim());
-    expect(names).toEqual(['Correo','Facturas y remisiones','Usuarios','Roles y permisos','Registrar pagos masivos']);
+    expect(names).toEqual(['Correo','Facturas y remisiones','Usuarios','Roles y permisos','Registrar pagos masivos','Uso sin conexión']);
   });
   it('el administrador operativo ve facturas y pagos masivos; no consulta correo',async()=>{
     role='Administrador';
@@ -43,7 +43,18 @@ describe('Configuración centralizada', () => {
     f.detectChanges();
     http.expectNone(smtp);
     const names=Array.from(f.nativeElement.querySelectorAll('nav a'),(a:Element)=>a.textContent?.trim());
-    expect(names).toEqual(['Facturas y remisiones','Registrar pagos masivos']);
+    expect(names).toEqual(['Facturas y remisiones','Registrar pagos masivos','Uso sin conexión']);
+  });
+  it('un empleado solo cambia el uso sin conexión de su propio equipo',()=>{
+    role='Empleado';
+    const f=TestBed.createComponent(Configuracion);
+    f.detectChanges();
+    const names=Array.from(f.nativeElement.querySelectorAll('nav a'),(a:Element)=>a.textContent?.trim());
+    expect(names).toEqual(['Uso sin conexión']);
+    expect(f.nativeElement.textContent).toContain('Al activar');
+    expect(f.nativeElement.textContent).toContain('Al desactivar');
+    http.expectNone(smtp);
+    http.expectNone(factura);
   });
   it('activar requiere confirmar y probar no activa',async()=>{
     const f=TestBed.createComponent(ConfiguracionCorreo);
