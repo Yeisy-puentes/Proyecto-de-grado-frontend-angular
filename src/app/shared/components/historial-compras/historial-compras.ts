@@ -114,8 +114,6 @@ export class HistorialCompras{
  protected readonly ocupado=signal(false);
  protected readonly cargando=signal(false);
  protected readonly nueva=signal(false);
- // Oculto por ahora; los pedidos históricos siguen disponibles en Gestión de pedidos.
- protected readonly mostrarPedidosSinDocumento=false;
  protected readonly vincular=signal<string|null>(null);
  protected get fechaHoy(){return hoyColombia();}
  protected readonly borrador=signal<Borrador[]>([]);

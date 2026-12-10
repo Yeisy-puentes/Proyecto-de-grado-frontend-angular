@@ -30,6 +30,31 @@ describe('Historial de ventas', () => {
     await f.whenStable();
     h.verify();
   });
+  it('muestra pedidos entregados sin factura en Todas las ventas y enlaza al detalle correcto', async () => {
+    TestBed.configureTestingModule({providers:[provideRouter([]),provideHttpClient(),provideHttpClientTesting(),
+      {provide:AuthService,useValue:{canView:()=>true,canManage:()=>false}},
+    ]});
+    const f=TestBed.createComponent(HistorialCompras),h=TestBed.inject(HttpTestingController);
+    f.componentRef.setInput('cliente',2);
+    f.detectChanges();
+    const req=h.expectOne(r=>r.url.endsWith('/ventas-productos/clientes/2'));
+    expect(req.request.params.get('paginaAnteriores')).toBe('1');
+    req.flush({saldoVentas:{pendiente:'0.00',cantidad:0,porConciliar:0,detalle:[]},
+      totalDocumentos:0,documentos:[],totalConfecciones:0,confecciones:[],totalAnteriores:1,
+      anteriores:[{id:'171',numero:'902',documento:null,producto:'Producto de prueba',talla:'Sobre medidas',
+        estado:'Entregado',fecha:'2026-11-27'}]});
+    await f.whenStable();
+    f.detectChanges();
+    const el=f.nativeElement as HTMLElement;
+    expect(el.textContent).toContain('Pedido #902');
+    expect(el.textContent).toContain('Entregado');
+    expect(el.textContent).not.toContain('Aún no hay ventas');
+    expect(el.textContent).not.toContain('Asociar documento');
+    expect(el.textContent).not.toContain('Registrar pago');
+    expect(el.querySelector('a[aria-label="Ver detalle y pagos del pedido #902"]')?.getAttribute('href'))
+      .toBe('/clientes/2/pedidos?pedido=171');
+    h.verify();
+  });
   it('permite consultar el saldo desde la ficha antes de vincular el cliente', () => {
     TestBed.configureTestingModule({ providers: [
       provideRouter([]), provideHttpClient(), { provide: AuthService, useValue: {} },

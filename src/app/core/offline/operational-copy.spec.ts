@@ -22,6 +22,21 @@ describe('Copia operativa sin visitas previas',()=>{
   expect(readOperationalCopy(copy,'/medidas-clientes/2')).toMatchObject({medidas:[{dimensiones:{cintura:'78'}}]});
   expect(readOperationalCopy(copy,'/ventas-productos/catalogo')).toMatchObject([{stock:[{talla:'M',cantidad:3}]}]);
  });
+ it('conserva pedidos antiguos sin documento y sus abonos sin fecha en la copia operativa',()=>{
+  const historical:OperationalCopy={...copy,
+   orders:[{id:'71',numero:'2864',cliente_id:2,producto:'Producto histórico ficticio',
+    modalidad:'a_medida',estado:'Entregado',documento:null,ingreso:'2016-02-26',
+    valor:'200.00',descuento:'0.00',saldo_verificable:1}],
+   documents:[],orderPayments:[{id:'8',pedido:'71',clase:'abono',monto:'200.00',fecha:null,metodo:null}]};
+  expect(readOperationalCopy(historical,'/ventas-productos/clientes/2?paginaAnteriores=1')).toMatchObject({
+   totalAnteriores:1,totalConfecciones:0,totalDocumentos:0,
+   saldoVentas:{pendiente:'0.00',cantidad:0},
+   anteriores:[{id:'71',numero:'2864',fecha:'2016-02-26',pagado:'200.00',saldo:'0.00'}],
+  });
+  expect(readOperationalCopy(historical,'/pedidos-productos/clientes/2?pedido=71')).toMatchObject({
+   pedidos:[{id:'71',pagos:[{id:'8',monto:'200.00',fecha:null,metodo:null}]}],
+  });
+ });
  it('no proyecta cuentas ni permisos ajenos',()=>{
   const agenda={...copy,access:{contacts:false,repairs:false,orders:false,products:false,agenda:true,dashboard:false}};
   expect(readOperationalCopy(agenda,'/clientes/2')).toBeUndefined();

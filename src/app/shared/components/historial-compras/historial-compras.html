@@ -208,24 +208,38 @@
      </div></div>
    }
   </article>
- }@empty{<p class="empty">{{cargando()?'Consultando compras…':(listado()?.totalConfecciones ? 'Las confecciones de arriba pueden estar pendientes de asociar a una factura o remisión.' : 'Aún no hay ventas vinculadas a una factura o remisión.')}}</p>}
+ }
+ @if(cargando() && !listado()){
+  <p class="empty" role="status">Consultando ventas…</p>
+ } @else if(listado() && !listado()?.totalDocumentos && !listado()?.totalConfecciones && !listado()?.totalAnteriores){
+  <p class="empty">Aún no hay ventas registradas.</p>
+ }
  @if(listado()){
   <app-pagination [total]="listado()?.totalDocumentos ?? 0" [pageSize]="pageSize()" [elegirTamano]="true" (pageSizeChange)="preferenciaPagina.elegir($event)" [page]="paginaDocumentos()" (pageChange)="cambiarPagina('documentos',$event)" [scrollAnchor]="comprasLista" />
  }
- @if(mostrarPedidosSinDocumento && listado()?.totalAnteriores){
-  <details class="item" #sinDocumento>
-   <summary class="u-font-semibold">Productos sin documento registrado</summary>
-   <p class="u-text-sm u-text-muted">Estos pedidos no traen número de factura o remisión. Asócialos si tienes el documento real.</p>
+ @if(listado()?.totalAnteriores){
+  <section class="stack" #sinDocumento aria-labelledby="ventas-pedidos">
+   <header class="head"><h4 class="u-font-bold u-text-navy" id="ventas-pedidos">Pedidos sin factura o remisión</h4><span class="u-text-sm u-text-muted">{{listado()?.totalAnteriores}} en total</span></header>
    @for(p of listado()?.anteriores || [];track p.id){
-    <div class="line"><div><strong>{{p.producto || 'Producto sin nombre'}}</strong><p class="u-text-sm u-text-muted">Pedido #{{p.numero}} · {{(p.fecha|date:'mediumDate':'+0000') || 'Sin fecha'}} · {{p.talla || 'Sin talla'}}</p></div>
-      <a class="btn btn--outline btn--sm" [routerLink]="['/clientes',cliente(),'pedidos']" [queryParams]="{pedido:p.id}">Ver pedido y pagos</a>
-      @if(auth.canManage('pedidos')){<button class="btn btn--ghost btn--sm" type="button" (click)="iniciarVinculo(p.id)">Asociar documento</button>}</div>
-    @if(vincular()===p.id){<ng-container [ngTemplateOutlet]="formAsociar" [ngTemplateOutletContext]="{$implicit:p.id}" />}
+    <article class="item head">
+     <div>
+      <h5 class="u-font-bold">Pedido #{{p.numero}} · {{p.producto || 'Producto'}}</h5>
+      <p class="u-text-sm u-text-muted">{{p.estado || 'Sin estado'}} · {{p.talla || 'Sin talla'}} @if(p.fecha){ · {{p.fecha | date:'mediumDate':'+0000'}} }</p>
+     </div>
+     <div class="actions">
+      <a class="btn btn--outline btn--sm" [routerLink]="['/clientes',cliente(),'pedidos']" [queryParams]="{pedido:p.id}" [attr.aria-label]="'Ver detalle y pagos del pedido #'+p.numero">Ver detalle y pagos</a>
+      @if(saldoPorPedido().get(p.id);as saldo){ @if(puedeCobrar(saldo)){
+       <button type="button" class="btn btn--primary btn--sm" [disabled]="guardandoCobro()||pendienteVerificacion()" (click)="seleccionarCobro(saldo)">Registrar pago</button>
+      } }
+      @if(auth.canManage('pedidos')){<button class="btn btn--ghost btn--sm" type="button" (click)="iniciarVinculo(p.id)">Asociar documento</button>}
+     </div>
+     @if(vincular()===p.id){<ng-container [ngTemplateOutlet]="formAsociar" [ngTemplateOutletContext]="{$implicit:p.id}" />}
+    </article>
    }
    @if((listado()?.totalAnteriores || 0)>pageSize()){
     <app-pagination [total]="listado()?.totalAnteriores ?? 0" [pageSize]="pageSize()" [page]="paginaAnteriores()" (pageChange)="cambiarPagina('anteriores',$event)" [scrollAnchor]="sinDocumento" />
    }
-  </details>
+  </section>
  }
  }
 </section>

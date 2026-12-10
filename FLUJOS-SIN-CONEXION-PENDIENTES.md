@@ -19,6 +19,8 @@ Configuración se mantiene visible en el menú (ícono y explicación sin conexi
 - Verificado en Chrome aislado: el arreglo aún no enviado aparece con su estado normal, icono, detalle, contador y agenda de día y semana. El mes usa la misma lista; queda verificarlo por separado y repetir la prueba de reconexión sin duplicados para este cambio.
 - La vista de detalle del arreglo aún no confirmado permite consultar. También permite pasar a Taller y marcar Listo desde la agenda, incluso para un arreglo aún no sincronizado. Quedan edición, baja, entrega y pagos adicionales de arreglos nuevos.
 
+- Historial de ventas muestra los pedidos sin factura o remisión en su paginado normal. Chrome abrió una sola vez un pedido ficticio entregado de 2016 y su detalle con el servidor detenido. La prueba unitaria conserva el abono sin inventar fecha ni método. No se cambió el entorno real de pruebas.
+
 ## Pruebas de recuperación
 - Pasó en Chrome con el servidor aislado realmente detenido y `navigator.onLine` en `true`: registrar 48.000 COP con abono de 20.000 COP, ver el saldo de 28.000 COP, cerrar y reabrir Chrome. Al restaurar solo el servidor se sincronizó sin evento `online`: un documento, un pedido y un abono. Guion: `pruebas/recuperacion-api.cjs`. Solo usa la base sintética y un puerto temporal.
 - Pendiente en iPhone real: instalar en la pantalla de inicio, activar el modo y esperar la copia dentro de la app instalada, cerrar y reabrir sin conexión, registrar una operación de prueba y reabrir con conexión. Verificar que se sincroniza sin depender de Background Sync ni de almacenamiento que pudiera tener Safari fuera de la app instalada.
