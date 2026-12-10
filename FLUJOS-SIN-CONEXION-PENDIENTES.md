@@ -6,6 +6,11 @@ Configuración se mantiene visible en el menú (ícono y explicación sin conexi
 - Cliente nuevo, arreglo nuevo (incluido el de un cliente aún pendiente), venta y abonos con cola de reintentos. Los cambios de estado y la entrega de Pedidos pasan por su operación transaccional existente y comparan estado y saldo; los envíos directos necesitan servidor.
 - Las fichas de clientes pendientes están visibles desde Cartera, pero sus enlaces definitivos solo aparecen cuando el servidor confirma su ID. Es posible usar ese cliente pendiente para crear un arreglo desde Gestión de Arreglos.
 
+## Criterio de aceptación: mismo flujo con o sin conexión
+- Usar las mismas pantallas, acciones, filtros y navegación. Guardar localmente y sincronizar en segundo plano; no exigir un paso manual. Mantener el aviso de conexión en el encabezado y reservar los avisos por registro para situaciones que requieren revisión. No presentar como confirmado un pago o envío aún no confirmado.
+- Regresión observada al crear un arreglo sin conexión: aparece como tarjeta separada en la ficha, pero el contador de Trabajos activos sigue en 0 y la agenda no lo muestra en su fecha de entrega. Debe aparecer y contar una sola vez en Trabajos activos, Historial, Arreglos y Agenda (día, semana y mes), respetando filtros, estado de trabajo y permisos, sin numeración oficial inventada. Tras sincronizar debe conservarse un solo registro, ahora con la referencia oficial.
+- La excepción acordada es Configuración: visible en el menú con una explicación, solo operable con conexión.
+
 ## Pendiente antes de decir «todos los flujos»
 - Edición de ficha de clientes y de medidas; alta de medidas y dependencias (pedido con una medida nueva y venta de un cliente recién creado); visibilidad provisional de ventas y movimientos en todas las vistas vinculadas, no solo en la lista de Pedidos.
 - Edición de arreglos, cambios de estado, ajustes de precio, baja y entrega cuando no pasan por un pago; edición/anulación de pagos, de precios y reservas de pedidos; creación/edición/baja de productos e inventario; altas/ediciones/bajas de recordatorios; asociación de documentos.
