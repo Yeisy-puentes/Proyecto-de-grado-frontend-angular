@@ -1,3 +1,4 @@
+import { SyncIndicator } from '../../../shared/components/sync-indicator';
 import type { MarcaDiaNoLaborable } from '../../../core/utils/calendario-colombia';
 import { NgTemplateOutlet } from '@angular/common';
 import { Component, input, output } from '@angular/core';
@@ -23,7 +24,7 @@ export interface WeekDay {
 /** Vista de semana de la agenda: 7 columnas (domingo a sábado) con tarjetas compactas. */
 @Component({
   selector: 'app-week-view',
-  imports: [Time12Pipe, RouterLink, NgTemplateOutlet],
+  imports: [SyncIndicator, Time12Pipe, RouterLink, NgTemplateOutlet],
   templateUrl: './week-view.html',
   styleUrl: './week-view.css',
 })

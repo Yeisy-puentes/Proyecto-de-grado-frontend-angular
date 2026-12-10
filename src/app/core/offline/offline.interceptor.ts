@@ -7,7 +7,7 @@ import { cacheAge, canReadOffline, offlineEnabled, offlineWrite, pendingMessage 
 import { readOperationalCopy } from './operational-copy';
 import { loadOperational, permissionFingerprint } from './operational-store';
 import { clientsFromSnapshots } from './offline-clients';
-import { localRepairLabel, OfflineService, replay } from './offline.service';
+import { localRepairLabel, localRepairStatus, OfflineService, replay } from './offline.service';
 import { AuthService } from '../auth/auth.service';
 
 export const offlineInterceptor:HttpInterceptorFn=(req,next)=>{
@@ -61,7 +61,7 @@ export const offlineInterceptor:HttpInterceptorFn=(req,next)=>{
     }
     const key=owner+':'+body['operacion'];
     if(!sameSession())throw new HttpErrorResponse({status:401,error:{error:'La sesión cambió. Vuelve a iniciar sesión.'}});
-    const stored=await queueOperation({owner,key,path,body,created,title,label:req.context.get(localRepairLabel)||undefined}).catch(e=>{
+    const stored=await queueOperation({owner,key,path,body,created,title,label:req.context.get(localRepairLabel)||undefined,repairStatus:req.context.get(localRepairStatus)}).catch(e=>{
       if(e instanceof QueuedClientConflict)throw new HttpErrorResponse({status:409,error:{error:e.message}});
       throw new HttpErrorResponse({status:507,error:{error:'No se pudo guardar en este equipo. El movimiento no se envió.'}});
     });

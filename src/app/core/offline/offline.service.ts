@@ -1,3 +1,5 @@
+import { CatalogService } from '../services/catalog.service';
+import type { RepairStatus } from '../models/repair.model';
 import { COPY_REFRESH_MS } from './activity-window';
 import { HttpClient, HttpContext, HttpContextToken, HttpErrorResponse } from '@angular/common/http';
 import { Injectable, computed, inject, signal } from '@angular/core';
@@ -7,15 +9,17 @@ import { AuthService } from '../auth/auth.service';
 import { allPending, clearSnapshots, completeOperation, markIssue, Pending } from './offline-db';
 import { CopyResponse, mergeCopy } from './operational-refresh';
 import { loadOperational,markOperationalVerified,permissionFingerprint,purgeOperational,saveOperational } from './operational-store';
-import { localRepairs } from './local-repairs';
+import { localRepairs, projectLocalRepair } from './local-repairs';
 import { cacheAge, offlineEnabled, setOfflineEnabled } from './offline-policy';
 
 export const localRepairLabel = new HttpContextToken<string>(()=>'');
+export const localRepairStatus = new HttpContextToken<RepairStatus | undefined>(()=>undefined);
 export const replay = new HttpContextToken(()=>false);
 @Injectable({providedIn:'root'})
 export class OfflineService {
   private readonly auth=inject(AuthService);
   private readonly http=inject(HttpClient);
+  private readonly catalog=inject(CatalogService);
   readonly owner=computed(()=>{
     const u=this.auth.user();
     return u && this.auth.isAuthenticated() ? String(u.sub) : null;
@@ -24,7 +28,14 @@ export class OfflineService {
   readonly enabled=computed(()=>{this.preference();const id=this.owner();return !!id && offlineEnabled(id);});
   private readonly rows=signal<Pending[]>([]);
   readonly pending=computed(()=>this.rows().filter(row=>row.owner===this.owner()));
-  readonly pendingRepairs=computed(()=>localRepairs(this.pending()));
+  readonly pendingRepairs=computed(()=>localRepairs(this.pending(), id=>this.catalog.repairStatus(id)));
+  private readonly provisionalIds=new Map<string,number>();
+  private nextProvisionalId=-1;
+  localRepairView(row:ReturnType<typeof localRepairs>[number]){
+    let id=this.provisionalIds.get(row.key);
+    if(id===undefined){id=this.nextProvisionalId--;this.provisionalIds.set(row.key,id);}
+    return projectLocalRepair(row,id);
+  }
   readonly repairSync=signal(0);
   readonly clientSync=signal(0);
   readonly orderSync=signal(0);
@@ -89,7 +100,10 @@ export class OfflineService {
     const owner=this.owner();
     if(!owner)return;
     const rows=await allPending(owner);
-    if(owner===this.owner())this.rows.set(rows);
+    if(owner===this.owner()){
+      this.rows.set(rows);
+      if(rows.some(row=>row.path==='/arreglos'&&!row.repairStatus))void this.catalog.ensureLoaded().catch(()=>{});
+    }
   }
   async toggle() {
     const owner=this.owner();

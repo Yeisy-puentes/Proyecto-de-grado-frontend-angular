@@ -70,6 +70,7 @@ export class ClientDetail implements OnInit {
   /** ?arreglo=ID (viene de "Entregar" en Arreglos): ese arreglo se abre al cargar. */
   readonly arreglo = input<string>();
   private readonly offline=inject(OfflineService);
+  protected readonly arreglosLocalesActivos=computed(()=>this.pendingRepairs().filter(r=>r.status!=='entregado'&&r.status!=='dado_de_baja'));
   protected readonly pendingRepairs=computed(()=>this.offline.pendingRepairs().filter(r=>r.clientId===Number(this.id())));
   protected readonly historyPending=computed(()=>{
     if(this.historyPage()!==1||this.exacto()!==null||!['all','pendiente'].includes(this.statusFilter()))return [];

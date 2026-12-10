@@ -1,6 +1,6 @@
 import { Pagina } from '../models/paginacion.model';
 import { AuthService } from '../auth/auth.service';
-import { localRepairLabel } from '../offline/offline.service';
+import { localRepairLabel, localRepairStatus } from '../offline/offline.service';
 import { HttpClient, HttpContext } from '@angular/common/http';
 import { Injectable, inject, signal } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
@@ -74,7 +74,7 @@ export class RepairService {
         id_tipo_pago: await this.catalog.methodId(initialPayment.method),
       };
     }
-    const repair = mapRepair(await firstValueFrom(this.http.post<ApiArreglo>(this.url, body, {context:new HttpContext().set(localRepairLabel,clientName)})));
+    const repair = mapRepair(await firstValueFrom(this.http.post<ApiArreglo>(this.url, body, {context:new HttpContext().set(localRepairLabel,clientName).set(localRepairStatus,data.status)})));
     this.upsert(repair);
     return repair;
   }

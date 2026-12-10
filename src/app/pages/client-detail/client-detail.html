@@ -112,8 +112,8 @@
       <p class="u-text-sm u-text-muted">Arreglos y pedidos pendientes de preparar o entregar.</p>
       <div class="active-work__columns">
         <div class="active-work__group" aria-label="Arreglos activos">
-          <h4>Arreglos @if (!errorActivos() && !cargandoActivos()) { <span>{{ totalArreglosActivos() }}</span> }</h4>
-          @for (local of pendingRepairs(); track local.key) {
+          <h4>Arreglos @if (!errorActivos() && !cargandoActivos()) { <span>{{ totalArreglosActivos() + arreglosLocalesActivos().length }}</span> }</h4>
+          @for (local of arreglosLocalesActivos(); track local.key) {
             <app-local-repair-card data-testid="arreglo-local-activo" [repair]="local" />
           }
           @if (cargandoActivos()) {
@@ -129,7 +129,7 @@
               </span>
               <app-status-badge [status]="r.status" />
             </button>
-          } @empty { @if (!pendingRepairs().length) { <p class="active-work__empty">No hay arreglos activos.</p> } }
+          } @empty { @if (!arreglosLocalesActivos().length) { <p class="active-work__empty">No hay arreglos activos.</p> } }
           @if (totalArreglosActivos() > 5) {
             <app-pagination [total]="totalArreglosActivos()" [pageSize]="5" [page]="paginaArreglosActivos()" (pageChange)="cargarArreglosActivos($event)" />
           }

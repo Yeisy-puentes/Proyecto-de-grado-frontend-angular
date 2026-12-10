@@ -1,3 +1,4 @@
+import { SyncIndicator } from '../../shared/components/sync-indicator';
 import { OfflineService } from '../../core/offline/offline.service';
 import { normalizeLocalRepair } from '../../core/offline/local-repairs';
 import { isOfflinePending, pendingMessage } from '../../core/offline/offline-policy';
@@ -100,7 +101,7 @@ import { MoneyInput } from '../../shared/forms/money-input.directive';
 
 @Component({
   selector: 'app-repairs',
-  imports: [EditarPrecio, DateHolidaysDirective, BajaTrabajo, FormsModule, RouterLink, DatePipe, CopCurrencyPipe, Time12Pipe, StatusBadge, PaymentMethodSelector, PaymentEditModal, ClientFormModal, FieldError, FormValidation, MoneyInput, Pagination, SelectDropdown, DatePickerDialog],
+  imports: [SyncIndicator, EditarPrecio, DateHolidaysDirective, BajaTrabajo, FormsModule, RouterLink, DatePipe, CopCurrencyPipe, Time12Pipe, StatusBadge, PaymentMethodSelector, PaymentEditModal, ClientFormModal, FieldError, FormValidation, MoneyInput, Pagination, SelectDropdown, DatePickerDialog],
   templateUrl: './repairs.html',
   styleUrl: './repairs.css',
   host: {
@@ -154,9 +155,10 @@ export class Repairs implements OnDestroy {
   protected readonly pagedRepairs = signal<Repair[]>([]);
   private readonly offline=inject(OfflineService);
   protected readonly pendingRepairs=computed(()=>{
-    if(this.page()!==1||!['all','pendiente'].includes(this.statusFilter()))return [];
+    if(this.page()!==1)return [];
+    const status=this.statusFilter();
     const term=normalizeLocalRepair(this.search()), date=this.searchDateKey();
-    return this.offline.pendingRepairs().filter(r=>date?r.deliveryDate===date:normalizeLocalRepair(r.clientName+' '+r.description).includes(term));
+    return this.offline.pendingRepairs().filter(r=>(status==='all'||r.status===status)&&(date?r.deliveryDate===date:normalizeLocalRepair(r.clientName+' '+r.description).includes(term)));
   });
   protected readonly paginacion = signal<Paginacion|null>(null);
   protected readonly conteos = signal<Record<string,number>>({});
@@ -388,7 +390,7 @@ export class Repairs implements OnDestroy {
   /** Se busca en la lista para que el panel se actualice solo al cambiar estado o registrar pagos. */
   protected readonly detailRepair = computed(() => {
     const id = this.detailId();
-    return id === null ? null : (this.pagedRepairs().find((r) => r.id === id) ?? null);
+    return id === null ? null : (this.pagedRepairs().find((r) => r.id === id) ?? this.pendingRepairs().map(r=>this.offline.localRepairView(r)).find(r=>r.id===id) ?? null);
   });
 
   protected readonly detailPayments = computed(() => {
@@ -415,6 +417,11 @@ export class Repairs implements OnDestroy {
     }).catch(()=>{});
     void this.paymentService.syncRepair(repair.id).catch(error=>this.toast.error(apiErrorMessage(error,'No se pudieron cargar los pagos')));
 
+  }
+
+  protected openLocalDetail(row: ReturnType<OfflineService['pendingRepairs']>[number]): void {
+    this.clienteDetalle.set(null);
+    this.detailId.set(this.offline.localRepairView(row).id);
   }
 
   protected closeDetail(): void {

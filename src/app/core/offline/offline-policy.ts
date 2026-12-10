@@ -1,4 +1,4 @@
-export const pendingMessage = 'Guardado en este equipo. Pendiente de sincronizar.';
+export const pendingMessage = 'Guardado correctamente.';
 const prefix = 'interfajas.sin-conexion.';
 export const cacheAge = 12 * 60 * 60 * 1000;
 export function offlineEnabled(owner: string): boolean {

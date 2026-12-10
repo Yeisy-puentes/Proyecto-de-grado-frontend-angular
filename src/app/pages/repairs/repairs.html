@@ -85,8 +85,8 @@
         </thead>
         <tbody #rowsBody>
           @for (local of pendingRepairs(); track local.key) {
-            <tr class="repair-row repair-row--local" data-testid="arreglo-local">
-              <td class="cell-ref"><div class="u-font-bold u-text-navy">Nuevo arreglo</div>
+            <tr class="repair-row" data-testid="arreglo-local">
+              <td class="cell-ref"><div class="u-font-bold u-text-navy">Arreglo <app-sync-indicator [issue]="local.issue" /></div>
                 @if(local.clientName){<div class="cell-client">{{local.clientName}}</div>}
               </td>
               <td class="cell-description">{{local.description}}</td>
@@ -95,11 +95,12 @@
                 @if(local.deliveryTime){<div class="cell-time">{{local.deliveryTime | time12}}</div>}
               </td>
               <td class="cell-status">
-                <span class="local-repair-chip" [class.local-repair-chip--issue]="local.issue">{{local.issue?'Requiere revisión':'Pendiente de sincronizar'}}</span>
-                @if(local.issue){<small class="u-text-muted">{{local.issue}}</small>}
+                @if(local.status){<app-status-badge [status]="local.status" />} @else { <span class="u-text-muted">—</span> }
               </td>
-              <td class="cell-pay"><div>{{local.amount | cop}}</div>@if(local.deposit>0){<small>Abono local: {{local.deposit | cop}}</small>}</td>
-              <td class="cell-actions"></td>
+              <td class="cell-pay"><div>{{local.amount | cop}}</div>@if(local.deposit>0){<small>Abono: {{local.deposit | cop}}</small>}</td>
+              <td class="cell-actions text-right">
+                <button type="button" class="btn btn--sm btn--ghost" (click)="openLocalDetail(local)">Ver detalle</button>
+              </td>
             </tr>
           }
           @for (repair of pagedRepairs(); track repair.id) {
@@ -218,7 +219,7 @@
   <aside class="drawer" role="dialog" [attr.aria-label]="'Detalle del arreglo ' + repair.code">
     <header class="drawer__header">
       <div>
-        <p class="drawer__code">{{ repair.code }}</p>
+        <p class="drawer__code">{{ repair.code }} @if(repair.local; as local){ <app-sync-indicator [issue]="local.issue" /> }</p>
         <div class="u-flex u-items-center u-gap-2 u-mt-1">
           @if (repair.estadoVisible) { <span class="badge">{{repair.estadoVisible}}</span> } @else { <app-status-badge [status]="repair.status" /> }
           @if (deliveryAlert(repair); as alert) {
@@ -235,6 +236,7 @@
       <!-- Cliente -->
       <section class="drawer-section">
         <h4 class="drawer-section__title">Cliente</h4>
+        @if (access.canView('clientes') && repair.clientId > 0) {
         <a class="client-card" [routerLink]="['/clientes', repair.clientId]" title="Ver detalle del cliente">
           <span class="client-card__avatar" aria-hidden="true">{{ inicialesCliente(repair.clientName) }}</span>
           <span class="u-flex-1">
@@ -249,6 +251,7 @@
           </span>
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg>
         </a>
+        } @else { <p>{{ repair.clientName }}</p> }
       </section>
 
       <!-- Descripción -->
@@ -304,12 +307,14 @@
               </button> }
             </li>
           } @empty {
-            <li class="payment-history__empty">Aún no hay pagos registrados.</li>
+            @if(repair.local && repair.paid > 0){<li><span>Abono inicial</span><strong>{{repair.paid | cop}}</strong></li>}
+            @else{<li class="payment-history__empty">Aún no hay pagos registrados.</li>}
           }
         </ul>
       </section>
     </div>
 
+    @if (!repair.local) {
     <footer class="drawer__footer">
       <app-editar-precio tipo="arreglo" [referencia]="repair.id" [actual]="repair.cost"
   [activo]="!repair.estadoVisible && !repair.fechaRealEntrega && (repair.status === 'pendiente' || repair.status === 'en_proceso' || repair.status === 'listo')" (aplicado)="refrescarPrecio(repair.id)" />
@@ -328,6 +333,7 @@
         Editar
       </button> }
     </footer>
+    }
   </aside>
 }
 

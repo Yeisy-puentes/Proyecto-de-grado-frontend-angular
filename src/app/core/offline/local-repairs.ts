@@ -1,3 +1,4 @@
+import { REPAIR_STATUSES, type Repair, type RepairStatus } from '../models/repair.model';
 import type { Pending } from './offline-db';
 
 export interface LocalRepair {
@@ -10,11 +11,12 @@ export interface LocalRepair {
   deliveryTime: string;
   amount: number;
   deposit: number;
+  status: RepairStatus | undefined;
   issue?: string;
 }
 export const normalizeLocalRepair=(val:string)=>val.normalize('NFD').replace(/\p{M}/gu,'').toLowerCase().trim();
 
-export function localRepairs(rows:readonly Pending[]):LocalRepair[] {
+export function localRepairs(rows:readonly Pending[], statusForId:(id:number)=>RepairStatus | undefined = ()=>undefined):LocalRepair[] {
   return rows.flatMap(row=>{
     if(row.path!=='/arreglos')return [];
     const b=row.body;
@@ -25,7 +27,19 @@ export function localRepairs(rows:readonly Pending[]):LocalRepair[] {
       receivedDate:new Date(Date.parse(row.created)-18000000).toISOString().slice(0,10),
       deliveryDate:String(b['fecha_entrega']??''),deliveryTime:String(b['hora_entrega']??''),
       amount:Number(b['valor']??0),deposit:Number((b['abono_inicial'] as {monto?:number}|undefined)?.monto??0),
+      status: REPAIR_STATUSES.find(s=>s===row.repairStatus) ?? statusForId(Number(b['id_estado'])),
       issue:row.issue,
     }];
   }).reverse();
+}
+
+// View-only identity: never send these IDs to an API or expose them as order numbers.
+export function projectLocalRepair(row: LocalRepair, id: number): Repair {
+  return {
+    id, local:{ key:row.key, issue:row.issue }, code:'Arreglo', clientId:row.clientId, clientName:row.clientName,
+    clientCedula:'', clientPhone:'', description:row.description, statusId:0,
+    status:row.status ?? 'pendiente', estadoVisible:row.status ? null : 'Sin estado',
+    receivedDate:row.receivedDate, receivedTime:null, deliveryDate:row.deliveryDate || null, deliveryTime:row.deliveryTime || null,
+    cost:row.amount, paid:row.deposit, balance:Math.max(0,row.amount-row.deposit), saldoConocido:true,
+  };
 }

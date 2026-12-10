@@ -1,3 +1,5 @@
+import { OfflineService } from '../../core/offline/offline.service';
+import { SyncIndicator } from '../../shared/components/sync-indicator';
 import { marcaDiaNoLaborable, type MarcaDiaNoLaborable } from '../../core/utils/calendario-colombia';
 import { DateHolidaysDirective } from '../../shared/components/date-picker-dialog/date-holidays.directive';
 import { HttpClient } from '@angular/common/http';
@@ -65,7 +67,7 @@ const EVENT_LABELS: Record<AgendaStatus | 'recordatorio', [string, string]> = {
 
 @Component({
   selector: 'app-agenda',
-  imports: [DateHolidaysDirective, RouterLink, FormsModule, CurrencyPipe, DatePipe, TitleCasePipe, CopCurrencyPipe, Time12Pipe, FieldError, FormValidation, WeekView, SelectDropdown],
+  imports: [SyncIndicator, DateHolidaysDirective, RouterLink, FormsModule, CurrencyPipe, DatePipe, TitleCasePipe, CopCurrencyPipe, Time12Pipe, FieldError, FormValidation, WeekView, SelectDropdown],
   templateUrl: './agenda.html',
   // agenda.touch.css: ajustes para teléfonos y tabletas (aparte por el límite de tamaño por hoja de estilos).
   styleUrls: ['./agenda.css', './agenda.touch.css'],
@@ -73,6 +75,7 @@ const EVENT_LABELS: Record<AgendaStatus | 'recordatorio', [string, string]> = {
 export class Agenda implements OnInit {
   protected readonly access = inject(AuthService);
   private readonly http = inject(HttpClient);
+  private readonly offline = inject(OfflineService);
   private readonly arreglosAgenda = signal<Repair[]>([]);
   private readonly entregasConFicha = signal<AgendaEntrega[]>([]);
   protected readonly cargandoEntregas = signal(false);
@@ -142,6 +145,7 @@ export class Agenda implements OnInit {
   constructor() {
     effect((onCleanup) => {
       const params = this.rangoEntregas();
+      this.offline.repairSync();
       this.arreglosAgenda.set([]);
       this.entregasConFicha.set([]);
       this.cargandoEntregas.set(true);
@@ -195,7 +199,8 @@ export class Agenda implements OnInit {
 
   /** Arreglos con cita en agenda, aunque ya estén entregados. */
   private readonly agendaRepairs = computed(() =>
-    this.arreglosAgenda().filter((r) => r.status !== 'dado_de_baja' && r.deliveryDate),
+    [...this.arreglosAgenda(), ...this.offline.pendingRepairs().map(r=>this.offline.localRepairView(r))]
+      .filter(r=>r.status !== 'dado_de_baja' && r.deliveryDate),
   );
 
   // ---------- Vista de mes ----------
@@ -306,7 +311,7 @@ export class Agenda implements OnInit {
   protected openRepair(key: string, repairId: number): void {
     this.openDay(key);
     // Si el arreglo no está pendiente, se muestran todos para que se vea desplegado.
-    const repair = this.arreglosAgenda().find((r) => r.id === repairId);
+    const repair = this.agendaRepairs().find((r) => r.id === repairId);
     if (repair && repair.status !== 'pendiente') this.dayFilter.set('all');
     this.expandedRepairId.set(repairId);
   }
@@ -400,6 +405,7 @@ export class Agenda implements OnInit {
 
   /** "Pasar a Taller" / "Marcar Listo". Al pasar a Listo el backend envía el correo al cliente. */
   protected async changeStatus(repair: Repair, status: 'en_proceso' | 'listo'): Promise<void> {
+    if(repair.local)return;
     this.changingId.set(repair.id);
     try {
       const { repair: actualizado, email } = await this.repairService.changeStatus(repair.id, status);

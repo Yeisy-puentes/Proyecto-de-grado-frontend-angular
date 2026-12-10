@@ -27,13 +27,11 @@
   <!-- Grid de clientes -->
   <div #cardsGrid class="u-grid u-grid-cols-1 md:u-grid-cols-2 lg:u-grid-cols-3 u-gap-6 clients-grid" [style.min-height.px]="gridMinHeight() || null">
     @for (local of pendingClients(); track local.key) {
-      <article class="card card-pad client-card client-card--local" data-testid="cliente-local">
+      <article class="card card-pad client-card" data-testid="cliente-local">
         <div class="u-flex u-items-center u-gap-4 u-mb-4">
           <div class="client-avatar" aria-hidden="true">{{ inicialesCliente(local.name) }}</div>
-          <h3 class="u-font-bold u-text-dark">{{ local.name }}</h3>
+          <h3 class="u-font-bold u-text-dark">{{ local.name }} <app-sync-indicator [issue]="local.issue" /></h3>
         </div>
-        <span class="local-repair-chip" [class.local-repair-chip--issue]="local.issue">{{local.issue?'Requiere revisión':'Pendiente de sincronizar'}}</span>
-        <p class="u-text-sm u-text-muted">@if(local.issue){ {{local.issue}} }@else{Podrás usar la ficha cuando se sincronice.}</p>
       </article>
     }
     @for (client of pagedClients(); track client.id) {

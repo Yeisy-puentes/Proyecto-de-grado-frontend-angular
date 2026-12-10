@@ -1,3 +1,4 @@
+import { SyncIndicator } from '../../shared/components/sync-indicator';
 import { preferenciaTamanoPagina } from '../../core/utils/tamano-pagina';
 import { OfflineService } from '../../core/offline/offline.service';
 import { isOfflinePending, pendingMessage } from '../../core/offline/offline-policy';
@@ -18,7 +19,7 @@ import { Pagination } from '../../shared/components/pagination/pagination';
 
 @Component({
   selector: 'app-clients',
-  imports: [RouterLink, ClientFormModal, Pagination],
+  imports: [SyncIndicator, RouterLink, ClientFormModal, Pagination],
   templateUrl: './clients.html',
   styleUrl: './clients.css',
 })

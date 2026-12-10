@@ -7,9 +7,12 @@ Configuración se mantiene visible en el menú (ícono y explicación sin conexi
 - Las fichas de clientes pendientes están visibles desde Cartera, pero sus enlaces definitivos solo aparecen cuando el servidor confirma su ID. Es posible usar ese cliente pendiente para crear un arreglo desde Gestión de Arreglos.
 
 ## Criterio de aceptación: mismo flujo con o sin conexión
-- Usar las mismas pantallas, acciones, filtros y navegación. Guardar localmente y sincronizar en segundo plano; no exigir un paso manual. Mantener el aviso de conexión en el encabezado y reservar los avisos por registro para situaciones que requieren revisión. No presentar como confirmado un pago o envío aún no confirmado.
+- Usar las mismas pantallas, acciones, filtros y navegación. Guardar localmente y sincronizar en segundo plano; no exigir un paso manual. Mantener el aviso de conexión en el encabezado. Si un registro espera sincronización, el estado operativo se mantiene y solo se añade un icono discreto con texto accesible y tooltip. No presentar como confirmado un pago o envío aún no confirmado.
 - Regresión observada al crear un arreglo sin conexión: aparece como tarjeta separada en la ficha, pero el contador de Trabajos activos sigue en 0 y la agenda no lo muestra en su fecha de entrega. Debe aparecer y contar una sola vez en Trabajos activos, Historial, Arreglos y Agenda (día, semana y mes), respetando filtros, estado de trabajo y permisos, sin numeración oficial inventada. Tras sincronizar debe conservarse un solo registro, ahora con la referencia oficial.
 - La excepción acordada es Configuración: visible en el menú con una explicación, solo operable con conexión.
+
+- Verificado en Chrome aislado: el arreglo aún no enviado aparece con su estado normal, icono, detalle, contador y agenda de día y semana. El mes usa la misma lista; queda verificarlo por separado y repetir la prueba de reconexión sin duplicados para este cambio.
+- La vista de detalle del arreglo aún no confirmado permite consultar. No habilita edición, baja, entrega ni pagos adicionales sin que sus operaciones dependientes puedan resolverse de forma segura.
 
 ## Pendiente antes de decir «todos los flujos»
 - Edición de ficha de clientes y de medidas; alta de medidas y dependencias (pedido con una medida nueva y venta de un cliente recién creado); visibilidad provisional de ventas y movimientos en todas las vistas vinculadas, no solo en la lista de Pedidos.

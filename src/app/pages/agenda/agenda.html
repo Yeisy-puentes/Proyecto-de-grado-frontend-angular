@@ -158,7 +158,7 @@
               <!-- Tarjeta de arreglo (diseño Figma): resumen siempre visible + detalle desplegable -->
               @let repair = event.repair;
               @let expanded = expandedRepairId() === repair.id;
-              <div class="repair-card" [class.is-expanded]="expanded" [class.agenda-card-enlazada]="access.canView('clientes')">
+              <div class="repair-card" [class.is-expanded]="expanded" [class.agenda-card-enlazada]="access.canView('clientes') && repair.clientId > 0">
                 <div class="repair-card__summary">
                   <span [class]="'repair-card__strip status-dot--' + statusClass(repair.status)"></span>
 
@@ -172,10 +172,11 @@
                         {{ repair.estadoVisible || statusLabels[repair.status] }}
                       </span>
                     </div>
-                    <p class="agenda-numero" [attr.aria-label]="'Número de arreglo ' + (repair.numero ?? repair.id)">#{{ repair.numero ?? repair.id }}</p>
+                    @if (repair.local; as local) { <app-sync-indicator [issue]="local.issue" /> }
+                    @else { <p class="agenda-numero" [attr.aria-label]="'Número de arreglo ' + (repair.numero ?? repair.id)">#{{ repair.numero ?? repair.id }}</p> }
                     <p class="repair-card__client">
-                      @if (access.canView('clientes')) {
-                        <a class="agenda-cliente agenda-card-link" [routerLink]="['/clientes',repair.clientId]" [queryParams]="{arreglo:repair.id}">{{ repair.clientName }}</a>
+                      @if (access.canView('clientes') && repair.clientId > 0) {
+                        <a class="agenda-cliente agenda-card-link" [routerLink]="['/clientes',repair.clientId]" [queryParams]="repair.local ? null : {arreglo:repair.id}">{{ repair.clientName }}</a>
                       } @else { {{ repair.clientName }} }
                     </p>
                     <p class="repair-card__desc">{{ repair.description }}</p>
@@ -196,7 +197,7 @@
 
                 @if (expanded) {
                   <div class="repair-card__detail" (click)="$event.stopPropagation()">
-                    <p class="agenda-numero agenda-numero--detalle">Arreglo #{{ repair.numero ?? repair.id }}</p>
+                    <p class="agenda-numero agenda-numero--detalle">Arreglo@if(!repair.local){ #{{ repair.numero ?? repair.id }} }</p>
                     <div class="repair-card__grid">
                       <div class="repair-card__field">
                         <span class="repair-card__field-label">
@@ -235,7 +236,7 @@
                       </div>
                     }
 
-                    @if (repair.status === 'pendiente' || repair.status === 'en_proceso') {
+                    @if (!repair.local && (repair.status === 'pendiente' || repair.status === 'en_proceso')) {
                       <div class="repair-card__actions">
                         @if (repair.status === 'pendiente') {
                           @if (access.canManage('arreglos')) { <button type="button" class="repair-card__btn repair-card__btn--blue" [disabled]="changingId() === repair.id" (click)="changeStatus(repair, 'en_proceso')">
