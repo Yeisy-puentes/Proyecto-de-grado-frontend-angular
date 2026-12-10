@@ -90,3 +90,9 @@ For more information on using the Angular CLI, including detailed command refere
 `ng build --configuration azure,bluehosting` compila el frontend estático para servirlo en el mismo dominio que el backend, usando `/api`. La configuración original de Azure conserva su URL.
 
 Esta versión incorpora agenda con arreglos y confecciones, historial de compras y medidas por cliente, gestión de pedidos y catálogo, series de facturas y remisiones, e informes separados. Los accesos de Pedidos, Productos y Facturas y remisiones se asignan de manera independiente. Solo Superadministrador gestiona Usuarios y Roles.
+
+### Cifrado sin conexión: prueba de almacenamiento
+
+`node scripts/test-offline-vault.cjs` prueba el almacenamiento cifrado en Chrome con un perfil temporal y dos pestañas; requiere Playwright (se puede indicar su módulo en `PLAYWRIGHT_MODULE`). El test confirma que el último consecutivo se consume junto con la operación cifrada en una sola transacción, que el intento de la segunda pestaña no deja una fila a medias y que el registro puede abrirse tras reiniciar el navegador. Este componente aún no reemplaza el almacenamiento de las pantallas existentes.
+
+Antes de publicar, probar además el arranque íntegro de la PWA con la API apagada después de 14–16 horas desde la última confirmación. El aviso y la contraseña deben distinguir un bloqueo local de una autorización sin conexión vencida. La regla de 12 horas del prototipo no cubre ese caso: definir y probar una vigencia acotada que sí cubra una noche, sin omitir la validación de usuario, dispositivo y permisos al reconectar. Verificar los almacenes anteriores y nuevos mientras están bloqueados y preservar las operaciones pendientes y sus consecutivos al migrar. Simular el relevo entre cuentas, con la copia original cerrada, y recuperar una confirmación perdida sin duplicar el movimiento.

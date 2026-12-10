@@ -1,0 +1,104 @@
+import { openRecord, sealRecord, type Sealed, type VaultIdentity } from './offline-crypto';
+
+type Store = 'copy' | 'snapshot' | 'pending' | 'reservation' | 'link';
+export type Address = { store: Store; record: string };
+type Stored = { id: string; version: string; sealed: Sealed };
+export type VaultRevision<T> = { version: string; value: T };
+export type Mutation = { address: Address; expected: string | null; value: unknown } |
+  { address: Address; expected: string; remove: true };
+
+const DB_NAME = 'interfajas-local-vault-v1';
+const STORE_NAME = 'sealed-records';
+
+export class VaultWriteConflict extends Error {
+  constructor() {
+    super('La copia local cambió en otra pestaña. Vuelve a cargar los registros antes de guardar.');
+  }
+}
+
+let opening: Promise<IDBDatabase> | undefined;
+function connect(): Promise<IDBDatabase> {
+  return opening ??= new Promise<IDBDatabase>((resolve, reject) => {
+    const req = indexedDB.open(DB_NAME, 1);
+    req.onupgradeneeded = () => req.result.createObjectStore(STORE_NAME, {keyPath:'id'});
+    req.onerror = () => reject(req.error);
+    req.onsuccess = () => {
+      const db = req.result;
+      db.onversionchange = () => { db.close(); opening = undefined; };
+      resolve(db);
+    };
+  }).catch(error => { opening = undefined; throw error; });
+}
+
+// Keys used for queries are opaque hashes, never URLs or customer details in clear text.
+async function storageId(identity: VaultIdentity, address: Address) {
+  const bytes = new TextEncoder().encode(JSON.stringify([
+    'interfajas-vault-address', 1, identity.owner, identity.device, address.store, address.record,
+  ]));
+  return Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', bytes)),
+    b => b.toString(16).padStart(2,'0')).join('');
+}
+
+async function readStored(id: string): Promise<Stored|undefined> {
+  const db = await connect();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(STORE_NAME,'readonly');
+    const req = tx.objectStore(STORE_NAME).get(id);
+    tx.oncomplete = () => resolve(req.result as Stored|undefined);
+    tx.onabort = () => reject(tx.error ?? new Error('No se pudo leer la copia cifrada.'));
+  });
+}
+
+// The authenticated revision is part of the AEAD binding, not a plaintext trust decision.
+const recordBinding = (address: Address, version: string) => JSON.stringify([address.record,version]);
+
+export async function readVaultRecord<T>(key: CryptoKey, identity: VaultIdentity, address: Address):
+Promise<VaultRevision<T>|undefined> {
+  const record = await readStored(await storageId(identity, address));
+  if (!record) return;
+  const clear = await openRecord(key,identity,address.store,recordBinding(address,record.version),record.sealed);
+  return {version:record.version,value:clear as T};
+}
+
+/**
+ * All encryption happens before the IndexedDB transaction starts. The caller computes
+ * changes from earlier revisions and retries the business operation on a conflict.
+ * A reservation edit and its pending operation can commit together or not at all.
+ */
+export async function changeVaultRecords(key: CryptoKey, identity: VaultIdentity, mutations: readonly Mutation[]) {
+  if (mutations.length === 0 || mutations.length > 64) throw new Error('Lote local inválido.');
+  const candidates = await Promise.all(mutations.map(async mutation => {
+    const id = await storageId(identity,mutation.address);
+    if ('remove' in mutation) return {id,expected:mutation.expected};
+    const version = crypto.randomUUID();
+    const sealed = await sealRecord(key,identity,mutation.address.store,recordBinding(mutation.address,version),mutation.value);
+    return {id,expected:mutation.expected,row:{id,version,sealed}};
+  }));
+  if (new Set(candidates.map(c => c.id)).size !== candidates.length) throw new Error('Registro local duplicado.');
+  const db = await connect();
+  await new Promise<void>((resolve,reject) => {
+    const tx = db.transaction(STORE_NAME,'readwrite',{durability:'strict'});
+    const store = tx.objectStore(STORE_NAME);
+    let conflict = false;
+    let checked = 0;
+    tx.oncomplete = () => resolve();
+    tx.onabort = () => reject(conflict ? new VaultWriteConflict() :
+      tx.error ?? new Error('No se pudo guardar el lote cifrado.'));
+    for (const candidate of candidates) {
+      const request = store.get(candidate.id);
+      request.onsuccess = () => {
+        const existing = request.result as Stored|undefined;
+        if ((existing?.version ?? null) !== candidate.expected) {
+          conflict = true;
+          tx.abort();
+          return;
+        }
+        if (++checked !== candidates.length) return;
+        for (const change of candidates) {
+          if (change.row) store.put(change.row);
+          else store.delete(change.id);
+        }
+      };
+    }
+  });
+}
