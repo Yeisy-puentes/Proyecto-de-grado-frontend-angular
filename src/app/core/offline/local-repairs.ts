@@ -19,7 +19,7 @@ export function localRepairs(rows:readonly Pending[]):LocalRepair[] {
     if(row.path!=='/arreglos')return [];
     const b=row.body;
     const clientId=Number(b['id_cliente']);
-    if(!Number.isSafeInteger(clientId)||clientId<1)return [];
+    if(!Number.isSafeInteger(clientId)||(clientId<1&&!b['cliente_operacion']))return [];
     return [{
       key:row.key,clientId,clientName:row.label??'',description:String(b['descripcion']??'Arreglo'),
       receivedDate:new Date(Date.parse(row.created)-18000000).toISOString().slice(0,10),

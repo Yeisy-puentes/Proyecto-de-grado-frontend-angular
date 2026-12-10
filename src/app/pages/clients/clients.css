@@ -49,3 +49,6 @@
   outline: 2px solid var(--color-brand-navy-dark);
   outline-offset: 2px;
 }
+
+.client-card--local{background:#fffaf0;border:1px dashed #d5b979}
+.client-card--local h3{overflow-wrap:anywhere}

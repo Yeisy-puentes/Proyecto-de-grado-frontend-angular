@@ -465,7 +465,7 @@
                     <div class="suggestions-box__header">
                       <p>{{ searchingClients() ? 'Buscando...' : clientSuggestions().length === 1 ? '1 coincidencia encontrada' : clientSuggestions().length + ' coincidencias encontradas' }}</p>
                     </div>
-                    @for (client of clientSuggestions(); track client.id) {
+                    @for (client of clientSuggestions(); track client.operacionLocal || client.id) {
                       <button type="button" class="suggestion-item" (click)="selectClient(client)">
                         <p class="suggestion-item__name">{{ client.name }}</p>
                         <div class="suggestion-item__meta">

@@ -10,7 +10,11 @@ import { OfflineService } from './offline.service';
           <button type="button" [disabled]="!state.connected()" (click)="enable()">Habilitar modo sin conexión</button>
         } @else {
           <details>
-            <summary>{{state.connected()?'Modo sin conexión disponible':'Sin conexión'}} · {{state.pending().length}} {{state.pending().length===1?'pendiente':'pendientes'}}</summary>
+            <summary [class.offline__warning]="!state.online()">
+              {{state.online()?'Sincronización':'Trabajando sin conexión'}}
+              @if(state.pending().length){<span class="offline__count">{{state.pending().length}}</span>}
+            </summary>
+            <div class="offline__panel">
             @if(state.preparing()){<p role="status">Preparando copia operativa. Mantén abierta la aplicación.</p>}
             @else if(state.copyReady()){<p role="status">Copia operativa lista · {{date(state.copyReady()!)}}</p>}
             @else {<p>Por ahora, solo están disponibles las vistas consultadas recientemente.</p>}
@@ -28,15 +32,23 @@ import { OfflineService } from './offline.service';
             <button type="button" [disabled]="state.busy() || !state.connected()" (click)="state.sync()">Sincronizar ahora</button>
             <button type="button" [disabled]="state.preparing() || !state.connected()" (click)="state.prepare(true)">Actualizar copia local</button>
             <button type="button" [disabled]="state.busy() || state.preparing() || !state.connected()" (click)="state.toggle()">Desactivar en este equipo</button>
+            </div>
           </details>
         }
-        @if (state.message()) {<p role="status">{{state.message()}}</p>}
+        @if (state.message()) {<p class="offline__message" role="status">{{state.message()}}</p>}
       </section>
     }
   `,
   styles:[`
-    .offline{margin:0 0 .75rem;padding:.6rem .85rem;border-radius:.75rem;background:#f0f6ff;color:#18395c;font-size:.9rem}
-    summary{cursor:pointer;font-weight:600} p{margin:.45rem 0} li{padding:.25rem 0} li span,li strong{display:block}
+    .offline{position:relative;color:#18395c;font-size:.85rem}
+    summary{cursor:pointer;font-weight:600;list-style:none;display:flex;align-items:center;gap:.35rem;padding:.3rem .55rem;border-radius:.55rem;background:#edf5ff}
+    summary::-webkit-details-marker{display:none}
+    summary.offline__warning{background:#fff1cd;color:#624004}
+    .offline__count{background:#fff;border-radius:999px;padding:0 .35rem}
+    .offline__panel,.offline__message{position:absolute;z-index:50;inset-inline-end:0;top:100%;width:min(20rem,80vw);max-height:65vh;overflow:auto;
+      margin-top:.4rem;padding:.8rem;background:white;border:1px solid #bacfe2;border-radius:.75rem;box-shadow:0 8px 26px #16304826}
+    .offline__message{z-index:51}
+    @media(max-width:540px){summary.offline__warning{max-width:9rem;line-height:1.1}} p{margin:.45rem 0} li{padding:.25rem 0} li span,li strong{display:block}
     button{font:inherit;color:#14447a;background:white;border:1px solid #a7c9e8;border-radius:.55rem;padding:.35rem .65rem;cursor:pointer;margin:.12rem .35rem .12rem 0}
     button:disabled{opacity:.55;cursor:default}
   `],
@@ -56,11 +68,11 @@ export class OfflinePanel implements OnInit {
       this.state.connected.set(navigator.onLine);
       if(document.visibilityState==='visible')void this.state.sync();
     };
-    const online=()=>{update();void this.state.prepare();};
+    const online=()=>{update();void this.state.checkConnection();void this.state.prepare();};
     window.addEventListener('online',online);
     window.addEventListener('offline',update);
     document.addEventListener('visibilitychange',update);
-    const retry=window.setInterval(()=>{if(this.state.pending().some(r=>!r.issue))update();},30000);
+    const retry=window.setInterval(()=>{if(this.state.enabled()&&document.visibilityState==='visible')void this.state.checkConnection();},12000);
     update();
     this.destroy.onDestroy(()=>{
       window.removeEventListener('online',online);

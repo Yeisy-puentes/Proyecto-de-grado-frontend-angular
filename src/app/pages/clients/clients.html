@@ -3,7 +3,7 @@
   <div class="section-header clients-header">
     <div>
       <h2>Cartera de Clientes</h2>
-      <p>Base de datos de usuarios registrados</p>
+      <p>Directorio de clientes</p>
     </div>
     @if (access.canManage('clientes')) { <button class="btn btn--primary" type="button" (click)="newClientModalOpen.set(true)">
       <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
@@ -26,6 +26,16 @@
 
   <!-- Grid de clientes -->
   <div #cardsGrid class="u-grid u-grid-cols-1 md:u-grid-cols-2 lg:u-grid-cols-3 u-gap-6 clients-grid" [style.min-height.px]="gridMinHeight() || null">
+    @for (local of pendingClients(); track local.key) {
+      <article class="card card-pad client-card client-card--local" data-testid="cliente-local">
+        <div class="u-flex u-items-center u-gap-4 u-mb-4">
+          <div class="client-avatar" aria-hidden="true">{{ inicialesCliente(local.name) }}</div>
+          <h3 class="u-font-bold u-text-dark">{{ local.name }}</h3>
+        </div>
+        <span class="local-repair-chip" [class.local-repair-chip--issue]="local.issue">{{local.issue?'Requiere revisión':'Pendiente de sincronizar'}}</span>
+        <p class="u-text-sm u-text-muted">@if(local.issue){ {{local.issue}} }@else{Podrás usar la ficha cuando se sincronice.}</p>
+      </article>
+    }
     @for (client of pagedClients(); track client.id) {
       <div class="card card-pad card-hover client-card">
         <div class="u-flex u-items-center u-gap-4 u-mb-4">
@@ -62,7 +72,7 @@
         </div>
       </div>
     } @empty {
-      <p class="empty-state u-col-span-3">{{ loading() ? 'Cargando clientes...' : 'No se encontraron clientes.' }}</p>
+      @if (!pendingClients().length) {<p class="empty-state u-col-span-3">{{ loading() ? 'Cargando clientes...' : 'No se encontraron clientes.' }}</p>}
     }
   </div>
 

@@ -36,6 +36,7 @@ export interface Repair {
 
 export interface RepairFormData {
   clientId: number;
+  clientOperation?: string;
   description: string;
   status: RepairStatus;
   deliveryDate: string;

@@ -29,16 +29,33 @@ async function run<T>(store: string, mode: IDBTransactionMode, fn: (s: IDBObject
 export const allPending = (owner:string) => run<Pending[]>('pending','readonly',(s,set)=>{
   const r=s.index('owner').getAll(owner); r.onsuccess=()=>set(r.result.sort((a,b)=>a.created.localeCompare(b.created)));
 });
-export const queueOperation = (row:Pending) => run<Pending>('pending','readwrite',(s,set,tx)=>{
+export class QueuedClientConflict extends Error {}
+const clientIdentity=(body:Pending['body'])=>[String(body['cedula']??'').trim(),String(body['correo']??'').trim().toLowerCase()];
+const clientFields=(body:Pending['body'])=>JSON.stringify(['nombre_completo','cedula','correo','telefono','direccion'].map(k=>body[k]??null));
+export const queueOperation = (row:Pending) => run<Pending|{clientConflict:true}>('pending','readwrite',(s,set,tx)=>{
   const prior=s.get(row.key);
   prior.onsuccess=()=>{
     if (prior.result) {
       if (prior.result.path!==row.path || JSON.stringify(prior.result.body)!==JSON.stringify(row.body)) {tx.abort();return;}
       set(prior.result); return;
     }
+    if(row.path==='/clientes'){
+      const list=s.index('owner').getAll(row.owner);
+      list.onsuccess=()=>{
+        const rows=list.result as Pending[], [cedula,correo]=clientIdentity(row.body);
+        const duplicate=rows.find(p=>p.path==='/clientes'&&((cedula&&clientIdentity(p.body)[0]===cedula)||(correo&&clientIdentity(p.body)[1]===correo)));
+        if(duplicate){set(clientFields(duplicate.body)===clientFields(row.body)?duplicate:{clientConflict:true});return;}
+        if(rows.length>=250){tx.abort();return;}
+        s.add(row);set(row);
+      };
+      return;
+    }
     const count=s.index('owner').count(row.owner);
     count.onsuccess=()=>{if(count.result>=250){tx.abort();return;}s.add(row);set(row);};
   };
+}).then(result=>{
+  if('clientConflict' in result)throw new QueuedClientConflict('Ya hay un cliente pendiente con esa cédula o correo. Revisa el registro antes de repetir.');
+  return result;
 });
 export const markIssue = (key:string,issue:string) => run<void>('pending','readwrite',s=>{
   const q=s.get(key);q.onsuccess=()=>{if(q.result)s.put({...q.result,issue});};

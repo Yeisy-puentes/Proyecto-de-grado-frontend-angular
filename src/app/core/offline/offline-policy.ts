@@ -15,10 +15,15 @@ export function canReadOffline(path: string): boolean {
   return /^\/(?:agenda-entregas|dashboard-entregas(?:\/(?:resumen|detalle))?|recordatorios|estados|tipos-pago|clientes(?:\/\d+)?|arreglos(?:\/-?\d+)?|pedidos-productos(?:\/(?:catalogo|clientes\/\d+))?|catalogo-productos(?:\/\d+\/inventario)?|medidas-clientes\/\d+|ventas-productos\/(?:catalogo|clientes\/\d+))(?:\?|$)/.test(path);
 }
 export function offlineWrite(path: string, body: Record<string,unknown>): string | null {
+  if (path === '/clientes') return 'Nuevo cliente';
   if (path === '/arreglos') return 'Nuevo arreglo';
   if (path === '/pagos') return 'Abono de arreglo';
   if (/^\/ventas-productos\/clientes\/\d+$/.test(path)) return 'Nueva venta';
-  if (/^\/pedidos-productos\/clientes\/\d+\/\d+\/movimientos$/.test(path) && body['accion'] === 'abono') return 'Abono de pedido';
+  if (/^\/pedidos-productos\/clientes\/\d+\/\d+\/movimientos$/.test(path)) {
+    const names:Record<string,string>={abono:'Abono de pedido',confeccion:'Pedido en confección',listo:'Pedido listo',entrega:'Entrega de pedido'};
+    const action=body['accion'];
+    return typeof action==='string'&&Object.hasOwn(names,action)?names[action]:null;
+  }
   return null;
 }
 export function isOfflinePending(e: unknown): boolean {

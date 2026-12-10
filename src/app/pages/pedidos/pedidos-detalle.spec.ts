@@ -3,6 +3,7 @@ import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
+import { OfflineService } from '../../core/offline/offline.service';
 import { AuthService } from '../../core/auth/auth.service';
 import { expect, it } from 'vitest';
 import { Pedidos } from './pedidos';
@@ -11,6 +12,7 @@ it('abre un panel lateral con el precio en las acciones inferiores solo para un 
   const user=signal({sub:1,nombre_rol:'Administrador',preferenciasPaginacion:{pedidos:20}});
   TestBed.configureTestingModule({ providers:[
     provideRouter([]),provideHttpClient(),provideHttpClientTesting(),
+    {provide:OfflineService,useValue:{pending:signal([]),orderSync:signal(0)}},
     {provide:AuthService,useValue:{canManage:()=>true,canView:()=>true,user,guardarTamanoPagina:async (_vista:string,n:number)=>{user.update(x=>({...x,preferenciasPaginacion:{pedidos:n}}));return true;}}},
   ] });
   const f=TestBed.createComponent(Pedidos);

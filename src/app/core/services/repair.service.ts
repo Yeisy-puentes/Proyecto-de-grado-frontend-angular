@@ -67,6 +67,7 @@ export class RepairService {
   /** Crea el arreglo; si trae abono, el backend guarda los dos en una sola transacción. */
   async create(data: RepairFormData, initialPayment: { amount: number; method: PaymentMethod } | null = null, clientName = ''): Promise<Repair> {
     const body: ApiArregloInput = await this.toApi(data);
+    if(data.clientOperation)body.cliente_operacion=data.clientOperation;
     if (initialPayment) {
       body.abono_inicial = {
         monto: initialPayment.amount,

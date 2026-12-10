@@ -431,7 +431,7 @@ export class Repairs implements OnDestroy {
   protected form: RepairForm = emptyForm();
 
   protected readonly clientQuery = signal('');
-  protected readonly selectedClient = signal<Pick<Client, 'id' | 'name' | 'cedula' | 'phone'> | null>(null);
+  protected readonly selectedClient = signal<Pick<Client, 'id' | 'name' | 'cedula' | 'phone' | 'operacionLocal'> | null>(null);
   protected readonly clientSuggestions = signal<Client[]>([]);
   protected readonly searchingClients = signal(false);
   private searchTimer?: ReturnType<typeof setTimeout>;
@@ -488,7 +488,7 @@ export class Repairs implements OnDestroy {
     this.searchTimer = setTimeout(async () => {
       try {
         const results = await this.clientService.search(term);
-        if (this.clientQuery().trim() === term) this.clientSuggestions.set(results);
+        if (this.clientQuery().trim() === term) this.clientSuggestions.set(this.editing()?results.filter(c=>c.id>0):results);
       } catch (err) {
         this.toast.error(apiErrorMessage(err, 'No se pudo buscar el cliente'));
       } finally {
@@ -497,7 +497,7 @@ export class Repairs implements OnDestroy {
     }, 300);
   }
 
-  protected selectClient(client: Pick<Client, 'id' | 'name' | 'cedula' | 'phone'>): void {
+  protected selectClient(client: Pick<Client, 'id' | 'name' | 'cedula' | 'phone' | 'operacionLocal'>): void {
     this.selectedClient.set(client);
     this.clientQuery.set('');
     this.clientSuggestions.set([]);
@@ -541,6 +541,7 @@ export class Repairs implements OnDestroy {
 
     const data: RepairFormData = {
       clientId: client.id,
+      clientOperation: client.operacionLocal,
       description: this.form.description,
       status: this.form.status,
       deliveryDate: this.form.deliveryDate,
@@ -605,6 +606,13 @@ export class Repairs implements OnDestroy {
       this.newClientModalOpen.set(false);
       this.toast.success(`Cliente ${client.name} creado.`);
     } catch (err) {
+      if(isOfflinePending(err)){
+        const operacion=(err as {error:{operacion:string}}).error.operacion;
+        if(operacion&&!this.editing())this.selectClient({id:0,operacionLocal:operacion,name:data.name,cedula:data.cedula,phone:data.phone});
+        this.newClientModalOpen.set(false);
+        this.toast.success(pendingMessage);
+        return;
+      }
       this.toast.error(apiErrorMessage(err, 'No se pudo crear el cliente'));
     }
   }

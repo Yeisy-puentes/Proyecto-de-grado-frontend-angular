@@ -2,7 +2,7 @@ import { HttpErrorResponse, HttpInterceptorFn, HttpResponse } from '@angular/com
 import { inject } from '@angular/core';
 import { defer, filter, firstValueFrom, from } from 'rxjs';
 import { environment } from '../../../environments/environment';
-import { cacheSnapshot, completeOperation, getSnapshot, getSnapshots, markIssue, queueOperation } from './offline-db';
+import { cacheSnapshot, completeOperation, getSnapshot, getSnapshots, markIssue, QueuedClientConflict, queueOperation } from './offline-db';
 import { cacheAge, canReadOffline, offlineEnabled, offlineWrite, pendingMessage } from './offline-policy';
 import { readOperationalCopy } from './operational-copy';
 import { loadOperational, permissionFingerprint } from './operational-store';
@@ -47,24 +47,33 @@ export const offlineInterceptor:HttpInterceptorFn=(req,next)=>{
     })()));
   }
   const title=req.method==='POST'&&req.body!==null&&typeof req.body==='object' ? offlineWrite(path,req.body as Record<string,unknown>) : null;
-  if(!title)return next(req);
+  if(!title||path==='/clientes'&&!auth.canManage('clientes'))return next(req);
   const queue=inject(OfflineService);
   return defer(()=>from((async()=>{
     const body=JSON.parse(JSON.stringify(req.body)) as Record<string,unknown>;
     body['operacion']??=crypto.randomUUID().replaceAll('-','');
     const created=new Date().toISOString();
     if(path==='/arreglos')body['registrado_local']=created;
-    if(path.endsWith('/movimientos'))body['fecha_pago_local']=new Date(Date.now()-18000000).toISOString().slice(0,10);
+    if(path.endsWith('/movimientos')&&['abono','entrega'].includes(String(body['accion']))){
+      const local=new Date(Date.now()-18000000).toISOString();
+      body['fecha_pago_local']=local.slice(0,10);
+      if(body['accion']==='entrega')body['hora_entrega_local']=local.slice(11,16);
+    }
     const key=owner+':'+body['operacion'];
     if(!sameSession())throw new HttpErrorResponse({status:401,error:{error:'La sesión cambió. Vuelve a iniciar sesión.'}});
-    await queueOperation({owner,key,path,body,created,title,label:req.context.get(localRepairLabel)||undefined}).catch(()=>{
+    const stored=await queueOperation({owner,key,path,body,created,title,label:req.context.get(localRepairLabel)||undefined}).catch(e=>{
+      if(e instanceof QueuedClientConflict)throw new HttpErrorResponse({status:409,error:{error:e.message}});
       throw new HttpErrorResponse({status:507,error:{error:'No se pudo guardar en este equipo. El movimiento no se envió.'}});
     });
     const queued=()=>{
       void queue.refresh().catch(()=>{});
-      return new HttpErrorResponse({status:202,error:{codigo:'PENDIENTE_LOCAL',error:pendingMessage}});
+      return new HttpErrorResponse({status:202,error:{codigo:'PENDIENTE_LOCAL',error:pendingMessage,operacion:stored.body['operacion']}});
     };
-    if(!navigator.onLine||!sameSession())throw queued();
+    if(path==='/arreglos'&&body['cliente_operacion']){
+      if(navigator.onLine)void queue.sync();
+      throw queued();
+    }
+    if(stored.key!==key||!navigator.onLine||!sameSession())throw queued();
     try{
       const r=await firstValueFrom(next(req.clone({body})).pipe(filter(e=>e instanceof HttpResponse)));
       // If local deletion fails after acknowledgement, retry uses the same operation ID.

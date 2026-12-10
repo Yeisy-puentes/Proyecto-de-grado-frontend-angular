@@ -7,6 +7,7 @@
   </div>
 
   <div class="topbar__right">
+    <app-offline-panel />
     @if(auth.canView('agenda')) {
     <div class="notif" [class.is-open]="notifOpen()">
       <button class="notif__btn" type="button" aria-label="Notificaciones" (click)="toggleNotif()">

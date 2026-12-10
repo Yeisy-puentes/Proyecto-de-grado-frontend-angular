@@ -25,8 +25,16 @@ export class OfflineService {
   readonly pending=computed(()=>this.rows().filter(row=>row.owner===this.owner()));
   readonly pendingRepairs=computed(()=>localRepairs(this.pending()));
   readonly repairSync=signal(0);
+  readonly clientSync=signal(0);
+  readonly orderSync=signal(0);
   readonly busy=signal(false);
   readonly connected=signal(true);
+  readonly online=computed(()=>this.connected()&&this.auth.disponibleEnServidor());
+  async checkConnection(){
+    if(!this.owner()||!this.connected())return;
+    if(this.pending().some(r=>!r.issue)){await this.sync();return;}
+    await this.auth.refreshAccess(false);
+  }
   readonly message=signal('');
   readonly preparing=signal(false);
   private readonly lastCopy=signal<{owner:string;scope:string;at:number}|null>(null);
@@ -105,6 +113,8 @@ export class OfflineService {
           await firstValueFrom(this.http.post(environment.apiUrl+row.path,row.body,{context:new HttpContext().set(replay,true)}));
           await completeOperation(row.key);
           synced=true;
+          if (row.path.endsWith('/movimientos')||row.path.startsWith('/ventas-productos/clientes/')) this.orderSync.update(n=>n+1);
+          if (row.path==='/clientes') this.clientSync.update(n=>n+1);
           if (row.path==='/arreglos'||row.path==='/pagos') this.repairSync.update(n=>n+1);
         } catch(e) {
           if(e instanceof HttpErrorResponse && [400,403,404,409,410,422].includes(e.status)){

@@ -1,3 +1,4 @@
+import { OfflineService } from '../../core/offline/offline.service';
 import { isOfflinePending, pendingMessage } from '../../core/offline/offline-policy';
 import { preferenciaTamanoPagina } from '../../core/utils/tamano-pagina';
 import { inicialesCliente } from '../../core/utils/iniciales-cliente';
@@ -12,7 +13,7 @@ import { urlPage, urlParam } from '../../core/utils/url-state';
 import { CAMPOS_MEDIDAS } from '../../core/models/medidas-campos';
 import { Time12Pipe } from '../../shared/pipes/time12.pipe';
 import { BajaTrabajo } from '../../shared/components/baja-trabajo/baja-trabajo';
-import { afterNextRender, Component, computed, DestroyRef, inject, Injector, signal } from '@angular/core';
+import { afterNextRender, Component, computed, effect, untracked, DestroyRef, inject, Injector, signal } from '@angular/core';
 import { CurrencyPipe, DatePipe, NgTemplateOutlet } from '@angular/common';
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { ActivatedRoute, RouterLink } from '@angular/router';
@@ -36,6 +37,7 @@ export class Pedidos {
  protected readonly nuevo=this.route.snapshot.queryParamMap.get('nuevo')==='1';
  protected readonly enfocado=signal(this.route.snapshot.queryParamMap.get('pedido'));
  private readonly http=inject(HttpClient);
+ private readonly offline=inject(OfflineService);
  private readonly clientes=inject(ClientService);
  private readonly confirmar=inject(ConfirmService);
  private readonly base=environment.apiUrl+'/pedidos-productos';
@@ -186,7 +188,23 @@ export class Pedidos {
  protected tituloMovimiento(accion:string){
   return accion==='confeccion'?'Pasar a confección':accion==='listo'?'Marcar como listo':accion==='entrega'?'Registrar entrega':'Registrar abono';
  }
- protected readonly pedidos=signal<Pedido[]>([]);
+ private readonly pedidosServidor=signal<Pedido[]>([]);
+ protected readonly pedidos=computed(()=>{
+  const rows=this.offline.pending().filter(r=>!r.issue&&r.path.endsWith('/movimientos'));
+  if(!rows.length)return this.pedidosServidor();
+  return this.pedidosServidor().map(p=>{
+   let view=p;
+   for(const row of rows){
+    if(!row.path.endsWith('/'+p.id+'/movimientos'))continue;
+    const action=row.body['accion'];
+    const estado=action==='confeccion'?'En confección':action==='listo'?'Listo':action==='entrega'?'Entregado':view.estado;
+    const paid=Number(row.body['monto']??0);
+    const saldo=paid>0&&view.saldo!==null?(Math.max(0,Number(view.saldo)-paid)).toFixed(2):view.saldo;
+    view={...view,estado,saldo,...(action==='entrega'?{entrega:String(row.body['fecha_pago_local']??'')}:{} )};
+   }
+   return view;
+  });
+ });
  protected readonly siguiente=signal<string|null>(null);
  protected readonly error=signal('');
  protected readonly errorCarga=signal(false);
@@ -199,6 +217,8 @@ export class Pedidos {
  constructor(){
   inject(DestroyRef).onDestroy(()=>{clearTimeout(this.esperaBusqueda);this.solicitud++;});
   this.cargar();
+  let synced=this.offline.orderSync();
+  effect(()=>{const n=this.offline.orderSync();if(n!==synced){synced=n;untracked(()=>this.cargar());}});
   if(this.id && this.auth.canManage('pedidos')){
    this.http.get<{medidas:{id:string;fecha:string|null}[]}>(environment.apiUrl+'/medidas-clientes/'+this.id).subscribe({next:r=>this.medidas.set(r.medidas),error:()=>this.error.set('No se pudieron consultar las medidas del cliente.')});
   }
@@ -219,7 +239,7 @@ export class Pedidos {
   this.coincidencias.set([]);this.mensajeClientes.set('');
   if(term.trim().length<2)return;
   try{
-   const r=await this.clientes.search(term.trim());
+   const r=(await this.clientes.search(term.trim())).filter(c=>c.id>0);
    if(seq===this.clientSearch){this.coincidencias.set(r.slice(0,8));if(!r.length)this.mensajeClientes.set('No se encontraron clientes.');}
   }catch{if(seq===this.clientSearch)this.mensajeClientes.set('No se pudieron buscar clientes.');}
  }
@@ -239,7 +259,7 @@ export class Pedidos {
   if(this.consulta().trim())params['buscar']=this.consulta().trim();
   if(this.estadoFiltro())params['estado']=this.estadoFiltro();
   this.http.get<{cliente:string|null;pedidos:Pedido[];siguiente:string|null;total?:number;pagina?:number;conteos?:{estado:string;cantidad:number}[]}>(this.endpoint,{params}).subscribe({
-   next:r=>{if(solicitud!==this.solicitud)return;this.total.set(r.total??0);this.conteos.set(r.conteos??[]);if(r.pagina)this.pagina.set(r.pagina);this.nombre.set(r.cliente||'');this.pedidos.set(desde?[...this.pedidos(),...r.pedidos]:r.pedidos);this.siguiente.set(r.siguiente);this.cargando.set(false);},
+   next:r=>{if(solicitud!==this.solicitud)return;this.total.set(r.total??0);this.conteos.set(r.conteos??[]);if(r.pagina)this.pagina.set(r.pagina);this.nombre.set(r.cliente||'');this.pedidosServidor.set(desde?[...this.pedidosServidor(),...r.pedidos]:r.pedidos);this.siguiente.set(r.siguiente);this.cargando.set(false);},
    error:()=>{if(solicitud!==this.solicitud)return;this.errorCarga.set(true);this.error.set('No se pudieron consultar los pedidos.');this.cargando.set(false);}
   });
  }
@@ -280,7 +300,7 @@ export class Pedidos {
 
  private enviarMovimiento(pedido:Pedido,accion:string,monto:string,metodo:string,form:HTMLFormElement|null):void{
   this.enviar(this.base+'/clientes/'+pedido.cliente_id+'/'+pedido.id+'/movimientos',form,
-   {accion,monto,metodo:Number(monto)>0?metodo:undefined,...(accion==='abono'&&this.saldo(pedido)!==null?{saldo_esperado:this.saldo(pedido)!.toFixed(2)}:{})},accion==='listo'?'Pedido marcado como listo.':accion==='confeccion'?'Pedido en confección.':'Pedido actualizado.',
+   {accion,monto,estado_esperado:pedido.estado,metodo:Number(monto)>0?metodo:undefined,...(Number(monto)>0&&this.saldo(pedido)!==null?{saldo_esperado:this.saldo(pedido)!.toFixed(2)}:{})},accion==='listo'?'Pedido marcado como listo.':accion==='confeccion'?'Pedido en confección.':'Pedido actualizado.',
    ()=>this.movimientos.update(m=>{const copia={...m};delete copia[pedido.id];return copia;}));
  }
 }

@@ -1,4 +1,3 @@
-import { OfflinePanel } from '../../core/offline/offline-panel';
 import { Component, ElementRef, OnInit, inject, viewChild } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { NavigationEnd, Router, RouterOutlet } from '@angular/router';
@@ -14,7 +13,7 @@ import { Topbar } from '../topbar/topbar';
 /** Estructura común de las páginas internas: sidebar + topbar + contenido. */
 @Component({
   selector: 'app-main-layout',
-  imports: [RouterOutlet, Sidebar, Topbar, OfflinePanel],
+  imports: [RouterOutlet, Sidebar, Topbar],
   templateUrl: './main-layout.html',
   styleUrl: './main-layout.css',
 })

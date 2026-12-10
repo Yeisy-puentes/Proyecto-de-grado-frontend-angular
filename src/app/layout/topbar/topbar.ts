@@ -1,3 +1,4 @@
+import { OfflinePanel } from '../../core/offline/offline-panel';
 import { Component, ElementRef, computed, inject, signal } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { DatePipe } from '@angular/common';
@@ -13,7 +14,7 @@ import { StatusBadge } from '../../shared/components/status-badge/status-badge';
 
 @Component({
   selector: 'app-topbar',
-  imports: [RouterLink, DatePipe, CopCurrencyPipe, Time12Pipe, StatusBadge],
+  imports: [OfflinePanel, RouterLink, DatePipe, CopCurrencyPipe, Time12Pipe, StatusBadge],
   templateUrl: './topbar.html',
   styleUrl: './topbar.css',
   host: {

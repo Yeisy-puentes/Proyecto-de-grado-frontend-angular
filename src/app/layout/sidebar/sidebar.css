@@ -144,3 +144,10 @@
   .sidebar:not(.is-expanded) .nav-item__label,
   .sidebar:not(.is-expanded) .btn-logout span { opacity: 1; }
 }
+
+/* Mantener la advertencia visible aun con la barra contraída. */
+.nav-item__icon{position:relative}
+.nav-item__warning{
+ position:absolute;top:-.36rem;inset-inline-end:-.45rem;z-index:1;
+ color:#ffd369;background:#193759;border-radius:50%;width:.82rem;height:.82rem;
+}

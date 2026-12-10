@@ -1,3 +1,4 @@
+import { OfflineService } from '../offline/offline.service';
 import { Pagina } from '../models/paginacion.model';
 import { HttpClient, HttpParams } from '@angular/common/http';
 import { Injectable, inject, signal } from '@angular/core';
@@ -10,6 +11,7 @@ import { Client, ClientFormData, mapClient, toApiClient } from '../models/client
 @Injectable({ providedIn: 'root' })
 export class ClientService {
   private readonly http = inject(HttpClient);
+  private readonly offline=inject(OfflineService);
   private readonly url = `${environment.apiUrl}/clientes`;
 
   private readonly clientsState = signal<Client[]>([]);
@@ -42,8 +44,15 @@ export class ClientService {
   /** Autocompletar por cédula, teléfono o nombre (mínimo 2 caracteres). */
   async search(term: string): Promise<Client[]> {
     const params = new HttpParams().set('buscar', term);
-    const rows = await firstValueFrom(this.http.get<ApiCliente[]>(this.url, { params }));
-    return rows.map(mapClient);
+    const normal=(x:unknown)=>String(x??'').normalize('NFD').replace(/\p{M}/gu,'').toLowerCase().trim();
+    const local=this.offline.pending().filter(r=>r.path==='/clientes'&&!r.issue
+      &&['nombre_completo','cedula','telefono'].some(k=>normal(r.body[k]).includes(normal(term))))
+      .map(r=>({...mapClient({...r.body,id_cliente:0} as unknown as ApiCliente),operacionLocal:String(r.body['operacion'])}));
+    try{
+      const rows = await firstValueFrom(this.http.get<ApiCliente[]>(this.url, { params }));
+      const saved=rows.map(mapClient),docs=new Set(saved.map(r=>r.cedula));
+      return [...local.filter(r=>!docs.has(r.cedula)),...saved];
+    }catch(e){if(local.length)return local;throw e;}
   }
 
   async create(data: ClientFormData): Promise<Client> {

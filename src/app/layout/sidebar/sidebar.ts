@@ -1,3 +1,4 @@
+import { OfflineService } from '../../core/offline/offline.service';
 import { puedeRegistrarPagosMasivos } from '../../core/auth/pagos-masivos';
 import { Component, computed, inject, signal } from '@angular/core';
 import { RouterLink, RouterLinkActive } from '@angular/router';
@@ -20,6 +21,7 @@ interface NavItem {
 export class Sidebar {
   protected readonly layout = inject(LayoutService);
   private readonly auth = inject(AuthService);
+  protected readonly online=inject(OfflineService).online;
 
   /** En escritorio el menú permanece contraído y solo se expande mientras el mouse (o el foco) está encima. */
   protected readonly expanded = signal(false);
@@ -36,7 +38,7 @@ export class Sidebar {
 
   protected readonly navItems = computed<NavItem[]>(() => {
     const pages = this.baseNav.filter(item => this.auth.canView(item.screen ?? item.path.slice(1)));
-    return this.auth.disponibleEnServidor() && (puedeRegistrarPagosMasivos(this.auth.user()?.nombre_rol) || this.auth.canView('series-documentos'))
+    return puedeRegistrarPagosMasivos(this.auth.user()?.nombre_rol) || this.auth.canView('series-documentos')
       ? [...pages, { path: '/configuracion', label: 'Configuración', icon: 'settings' }] : pages;
   });
 
