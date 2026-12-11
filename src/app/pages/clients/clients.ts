@@ -1,8 +1,11 @@
+import { SyncIndicator } from '../../shared/components/sync-indicator';
 import { preferenciaTamanoPagina } from '../../core/utils/tamano-pagina';
+import { OfflineService } from '../../core/offline/offline.service';
+import { isOfflinePending, pendingMessage } from '../../core/offline/offline-policy';
 import { Paginacion } from '../../core/models/paginacion.model';
 import { inicialesCliente } from '../../core/utils/iniciales-cliente';
 import { AuthService } from '../../core/auth/auth.service';
-import { Component, ElementRef, effect, inject, signal, viewChild } from '@angular/core';
+import { Component, ElementRef, computed, effect, inject, signal, viewChild } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { Client, ClientFormData } from '../../core/models/client.model';
 import { ClientService } from '../../core/services/client.service';
@@ -16,7 +19,7 @@ import { Pagination } from '../../shared/components/pagination/pagination';
 
 @Component({
   selector: 'app-clients',
-  imports: [RouterLink, ClientFormModal, Pagination],
+  imports: [SyncIndicator, RouterLink, ClientFormModal, Pagination],
   templateUrl: './clients.html',
   styleUrl: './clients.css',
 })
@@ -24,6 +27,7 @@ export class Clients  {
   protected readonly inicialesCliente = inicialesCliente;
   protected readonly access = inject(AuthService);
   private readonly clientService = inject(ClientService);
+  private readonly offline=inject(OfflineService);
   private readonly toast = inject(ToastService);
 
   protected readonly loading = signal(true);
@@ -36,6 +40,12 @@ export class Clients  {
   protected readonly preferenciaPagina = preferenciaTamanoPagina('clientes');
   protected readonly pageSize = this.preferenciaPagina.tamano;
   protected readonly pagedClients = signal<Client[]>([]);
+  protected readonly pendingClients=computed(()=>{
+    if(this.page()!==1||!this.access.canView('clientes'))return [];
+    const query=normalize(this.search().trim()), known=new Set(this.pagedClients().map(c=>c.cedula));
+    return this.clientService.localClients().filter(c=>!known.has(c.cedula)&&[c.name,c.cedula,c.email,c.phone].some(v=>normalize(v).includes(query))).reverse();
+  });
+  protected readonly visibleClients = computed(()=>[...this.pendingClients(),...this.pagedClients()]);
   protected readonly paginacion = signal<Paginacion|null>(null);
   private readonly recarga = signal(0);
   private readonly cardsGrid = viewChild<ElementRef<HTMLElement>>('cardsGrid');
@@ -44,6 +54,7 @@ export class Clients  {
     effect(onCleanup=>{
       const pagina=this.page(),porPagina=this.pageSize(),buscar=this.search().trim().slice(0,100);
       this.recarga();
+      this.offline.clientSync();
       this.loading.set(true);
       let vigente=true;
       const timer=setTimeout(async ()=>{
@@ -68,6 +79,13 @@ export class Clients  {
       this.recarga.update(n=>n+1);
       this.toast.success(`Cliente ${client.name} creado.`);
     } catch (err) {
+      if(isOfflinePending(err)){
+        this.newClientModalOpen.set(false);
+        this.search.set('');
+        this.page.set(1);
+        this.toast.success(pendingMessage);
+        return;
+      }
       this.toast.error(apiErrorMessage(err, 'No se pudo crear el cliente'));
     }
   }
@@ -76,14 +94,15 @@ export class Clients  {
     const client = this.editingClient();
     if (!client) return;
     try {
-      await this.clientService.update(client.id, data);
+      if(client.operacionLocal)await this.clientService.updateLocal(client.operacionLocal,data);
+      else await this.clientService.update(client, data);
       this.editingClient.set(null);
       this.recarga.update(n=>n+1);
       this.page.set(1);
       this.recarga.update(n=>n+1);
       this.toast.success('Cliente actualizado.');
     } catch (err) {
-      this.toast.error(apiErrorMessage(err, 'No se pudo actualizar el cliente'));
+      this.toast.error(apiErrorMessage(err, err instanceof Error?err.message:'No se pudo actualizar el cliente'));
     }
   }
 }

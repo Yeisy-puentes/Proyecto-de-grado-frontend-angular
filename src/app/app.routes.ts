@@ -20,7 +20,9 @@ export const routes: Routes = [
     children: [
       { path: 'inicio', loadComponent: () => import('./pages/roles/no-access').then(m => m.NoAccess) },
       { path: 'sin-acceso', title: 'Sin acceso · Interfajas', loadComponent: () => import('./pages/roles/no-access').then(m => m.NoAccess) },
-      { path: 'configuracion', title: 'Configuración · Interfajas', canActivate: [settingsGuard],
+      { path: 'configuracion-sin-conexion', title: 'Configuración sin conexión · Interfajas',
+        loadComponent:()=>import('./pages/configuracion/configuracion-sin-conexion').then(m=>m.ConfiguracionSinConexion) },
+      { path: 'configuracion', title: 'Configuración · Interfajas', data:{requiereServidor:true}, canActivate: [settingsGuard],
         loadComponent: () => import('./pages/configuracion/configuracion').then(m => m.Configuracion) },
       { path: 'roles', pathMatch: 'full', redirectTo: 'configuracion?seccion=roles' },
       { path: 'usuarios', pathMatch: 'full', redirectTo: 'configuracion?seccion=usuarios' },

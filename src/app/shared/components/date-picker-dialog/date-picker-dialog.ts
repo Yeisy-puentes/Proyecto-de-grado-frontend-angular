@@ -24,6 +24,13 @@ const MONTHS = ['Ene', 'Feb', 'Mar', 'Abr', 'May', 'Jun', 'Jul', 'Ago', 'Sept', 
 /** Años por página en la vista de años (3 columnas × 4 filas). */
 const YEARS_PER_PAGE = 12;
 
+// A date property can reflect an absent Angular value as the literal string "null".
+function validDateBound(value: string | null | undefined): string | null {
+  if (!value || !/^[1-9]\d{3}-\d{2}-\d{2}$/.test(value)) return null;
+  const date = new Date(value);
+  return Number.isFinite(date.valueOf()) && date.toISOString().slice(0, 10) === value ? value : null;
+}
+
 function capitalize(text: string): string {
   return text.charAt(0).toUpperCase() + text.slice(1);
 }
@@ -58,8 +65,8 @@ export class DatePickerDialog {
 
   /** Fecha inicial seleccionada (yyyy-MM-dd) o null. */
   readonly value = input<string | null>(null);
-  readonly min = input<string | null>(null);
-  readonly max = input<string | null>(null);
+  readonly min = input(null, { transform: validDateBound });
+  readonly max = input(null, { transform: validDateBound });
   readonly allowClear = input(true);
   readonly centered = input(false);
   /** Fecha elegida en formato yyyy-MM-dd. */

@@ -60,7 +60,9 @@ export class Pagination {
   protected readonly tamanos: readonly number[] = TAMANOS_PAGINA;
 
   protected cambiarTamano(event: Event): void {
-    const n=Number((event.target as HTMLSelectElement).value);
+    const select=event.target as HTMLSelectElement;
+    const n=Number(select.value);
+    select.value=String(this.pageSize());
     if(this.elegirTamano() && this.tamanos.includes(n) && n!==this.pageSize()) this.pageSizeChange.emit(n);
   }
   /** Inicio de la lista al que se sube al cambiar de página (por defecto, el contenedor de la paginación). */

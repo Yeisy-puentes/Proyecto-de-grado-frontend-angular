@@ -38,3 +38,19 @@ it('usa la preferencia de la cuenta por vista y no la hereda al cambiar de usuar
   user.set({sub:2});
   expect(pedidos.tamano()).toBe(10);
 });
+
+it('avisa en vez de mostrar error al perder la conexión y conserva la preferencia', async () => {
+  const user=signal({sub:1,preferenciasPaginacion:{clientes:20}});
+  const toast={warning:vi.fn(),error:vi.fn()};
+  const guardarTamanoPagina=vi.fn().mockResolvedValue('sin-conexion');
+  TestBed.configureTestingModule({providers:[
+    {provide:AuthService,useValue:{user,guardarTamanoPagina}},
+    {provide:ToastService,useValue:toast},
+  ]});
+  const clientes=TestBed.runInInjectionContext(()=>preferenciaTamanoPagina('clientes'));
+  clientes.elegir(50);
+  await Promise.resolve();
+  expect(clientes.tamano()).toBe(20);
+  expect(toast.warning).toHaveBeenCalledWith('Esta opción no está disponible sin conexión.');
+  expect(toast.error).not.toHaveBeenCalled();
+});

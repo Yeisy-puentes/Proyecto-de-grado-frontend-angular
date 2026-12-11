@@ -1,3 +1,4 @@
+import { isOfflinePending, pendingMessage } from '../../../core/offline/offline-policy';
 import { HORA_ENTREGA_SUGERIDA, siguienteDiaHabil } from '../../../core/utils/calendario-colombia';
 import { DateHolidaysDirective } from '../date-picker-dialog/date-holidays.directive';
 import { Component, inject, input, output, signal } from '@angular/core';
@@ -33,6 +34,7 @@ export class NewRepairModal {
 
   readonly client = input.required<Client>();
   readonly created = output<Repair>();
+  readonly queued = output<string | undefined>();
   readonly close = output<void>();
 
   protected readonly saving = signal(false);
@@ -69,16 +71,18 @@ export class NewRepairModal {
       const abono = initialPayment > 0 && f.paymentMethod ? { amount: initialPayment, method: f.paymentMethod } : null;
       const repair = await this.repairService.create({
         clientId: this.client().id,
+        clientOperation: this.client().operacionLocal,
         description: f.description,
         status: 'pendiente',
         deliveryDate: f.deliveryDate,
         deliveryTime: f.deliveryTime,
         cost: Number(f.cost) || 0,
-      }, abono);
+      }, abono, this.client().name);
       if (abono) await this.paymentService.syncRepair(repair.id);
       this.toast.success(`Arreglo ${repair.code} registrado.`);
       this.created.emit(repair);
     } catch (err) {
+      if (isOfflinePending(err)) { this.toast.success(pendingMessage); const operacion=(err as {error?:{operacion?:unknown}}).error?.operacion; this.queued.emit(typeof operacion==='string'?operacion:undefined); this.close.emit(); return; }
       this.toast.error(apiErrorMessage(err, 'No se pudo guardar el arreglo'));
     } finally {
       this.saving.set(false);

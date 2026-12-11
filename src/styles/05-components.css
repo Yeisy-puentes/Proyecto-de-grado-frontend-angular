@@ -309,3 +309,7 @@ input.date-con-festivos{
 }
 input.date-con-festivos::-webkit-calendar-picker-indicator{opacity:0;pointer-events:none}
 @media(pointer:coarse){input.date-con-festivos:not([readonly]):not(:disabled){cursor:pointer}}
+
+/* Altas que todavía solo existen en el dispositivo. */
+.local-repair-card{display:block;padding:.75rem 1rem;border:1px solid var(--color-slate-200);border-radius:.75rem;background:var(--color-white);margin:.45rem 0;overflow-wrap:anywhere}
+.local-repair-card__head{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:.35rem .65rem;margin-bottom:.35rem}

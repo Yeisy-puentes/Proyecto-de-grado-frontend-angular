@@ -16,7 +16,7 @@ export const authInterceptor: HttpInterceptorFn = (req, next) => {
 
   return next(request).pipe(
     catchError((err: unknown) => {
-      if (err instanceof HttpErrorResponse && err.status === 401 && isApi && !isLogin) {
+      if (err instanceof HttpErrorResponse && err.status === 401 && isApi && !isLogin && auth.offlineSession()===null) {
         auth.logout();
       }
       return throwError(() => err);

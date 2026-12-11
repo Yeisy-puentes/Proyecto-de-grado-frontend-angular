@@ -13,5 +13,6 @@ export class ToastContainer {
     success: 'Listo',
     error: 'Error',
     info: 'Aviso',
+    warning: 'Advertencia',
   };
 }

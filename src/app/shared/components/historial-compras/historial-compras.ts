@@ -1,3 +1,7 @@
+import { localDecimal, localOrderBalance } from '../../../core/offline/local-orders';
+import { OfflineService } from '../../../core/offline/offline.service';
+import { SyncIndicator } from '../sync-indicator';
+import { isOfflinePending, pendingMessage } from '../../../core/offline/offline-policy';
 import { Paginacion } from '../../../core/models/paginacion.model';
 import { preferenciaTamanoPagina } from '../../../core/utils/tamano-pagina';
 import { EncabezadoHistorial } from '../encabezado-historial/encabezado-historial';
@@ -21,7 +25,7 @@ import { ConfirmService } from '../../../core/services/confirm.service';
 import { environment } from '../../../../environments/environment';
 import { paginate } from '../pagination/pagination';
 type Linea={id:string;documento:string|null;documentoTipo:string|null;documentoNumero:string|null;hora:string|null;observaciones:string|null;numero:string;producto:string|null;cantidad:number|null;talla:string|null;modalidad:'talla'|'a_medida'|null;estado:string|null;fecha:string|null;prevista:string|null;medida:string|null;valor:string|null;descuento:string|null;precio_unitario:string|null;pagado?:string;saldo_verificable?:number|boolean};
-type Documento={id:string;tipo:'factura'|'remision';numero:string;fecha:string;observaciones:string|null;resolucion:string|null;lineas:Linea[]};
+type Documento={local?:true;issue?:string;id:string;tipo:'factura'|'remision';numero:string;fecha:string;observaciones:string|null;resolucion:string|null;lineas:Linea[]};
 type PedidoConSaldo={id:string;numero:string;producto:string|null;estado:string|null;fecha:string|null;
   documentoTipo:'factura'|'remision'|null;documentoNumero:string|null;saldo:string};
 type SaldoVentas={pendiente:string;cantidad?:number;porConciliar:number;detalle?:PedidoConSaldo[]};
@@ -38,14 +42,16 @@ function centavos(valor:string):bigint|null{
 }
 const decimal=(n:bigint)=>String(n/100n)+'.'+String(n%100n).padStart(2,'0');
 
-@Component({selector:'app-historial-compras',imports:[EncabezadoHistorial,DateHolidaysDirective, CurrencyPipe,DatePipe,RouterLink,Pagination,NgTemplateOutlet,Time12Pipe,SelectWithSearch,PaymentMethodSelector],templateUrl:'./historial-compras.html',styleUrl:'./historial-compras.css'})
+@Component({selector:'app-historial-compras',imports:[SyncIndicator,EncabezadoHistorial,DateHolidaysDirective, CurrencyPipe,DatePipe,RouterLink,Pagination,NgTemplateOutlet,Time12Pipe,SelectWithSearch,PaymentMethodSelector],templateUrl:'./historial-compras.html',styleUrl:'./historial-compras.css'})
 export class HistorialCompras{
  readonly mostrarEncabezado = input(true);
  readonly detalleAbierto = input(true);
  protected readonly preferenciaPagina = preferenciaTamanoPagina('historial-ventas');
  protected readonly pageSize = this.preferenciaPagina.tamano;
  readonly ventaRegistrada = output<void>();
- readonly cliente=input.required<number>();
+ readonly cliente=input<number|string>(0);
+ readonly clienteNombre=input('');
+ private readonly offline=inject(OfflineService);
  readonly pedidoSaldo=input<string|null>(null);
  protected readonly auth=inject(AuthService);
  private readonly http=inject(HttpClient);
@@ -57,14 +63,34 @@ export class HistorialCompras{
  protected readonly paginaConfecciones=signal(1);
  protected readonly paginaAnteriores=signal(1);
  protected readonly listado=signal<Historial|null>(null);
- private readonly saldoCliente=signal<{id:number;saldo:SaldoVentas}|null>(null);
+ private readonly saldoCliente=signal<{id:number|string;saldo:SaldoVentas}|null>(null);
  readonly saldoVentas=computed(()=>{
+  if(!this.cliente())return null;
   const resumen=this.saldoCliente();
-  return resumen && resumen.id===this.cliente() ? resumen.saldo : null;
+  const base=resumen?.id===this.cliente()?resumen.saldo:null;
+  const {debidos,cents}=localOrderBalance(this.ventasLocales().flatMap(s=>s.lineas));
+  if(!base&&!debidos.length)return null;
+  const previo=centavos(base?.pendiente??'0')??0n;
+  return {pendiente:localDecimal(previo+cents),cantidad:(base?.cantidad??0)+debidos.length,porConciliar:base?.porConciliar??0,
+   detalle:[...debidos.map(p=>({id:p.id,numero:p.numero,producto:p.producto,estado:p.estado,fecha:p.ingreso,documentoTipo:p.documento_tipo,documentoNumero:null,saldo:p.saldo})),...(base?.detalle??[])]};
  });
  readonly cargandoSaldoVentas=computed(()=>this.cargando());
  protected readonly catalogo=signal<Producto[]>([]);
- protected readonly medidas=signal<{id:string;fecha:string|null}[]>([]);
+ private readonly medidasConfirmadas=signal<{id:string;fecha:string|null}[]>([]);
+ protected readonly medidas=computed(()=>[...this.medidasLocales(),...this.medidasConfirmadas()]);
+ private medidasLocales(){
+  return this.offline.pending().filter(r=>r.path==='/medidas-clientes/'+this.cliente()&&!r.issue)
+   .map(r=>({id:'local-'+String(r.body['operacion']),fecha:String(r.body['fecha']??'')??null})).reverse();
+ }
+ protected readonly ventasLocales=computed(()=>this.offline.pendingSales().filter(s=>s.clienteId===String(this.cliente())));
+ protected readonly documentosVisibles=computed(()=>{
+  const oficiales=this.listado()?.documentos??[];
+  if(this.paginaDocumentos()!==1)return oficiales;
+  const locales=this.ventasLocales().map(s=>({id:s.id,tipo:s.tipo,numero:'',fecha:s.fecha,observaciones:null,resolucion:null,local:true,issue:s.issue,
+   lineas:s.lineas.map(p=>({...p,documento:null,documentoTipo:null,documentoNumero:null,fecha:p.ingreso,saldo_verificable:true})),
+  } satisfies Documento));
+  return [...locales,...oficiales];
+ });
  protected readonly camposMedidas=CAMPOS_MEDIDAS;
  protected readonly opcionesDocumento=[{value:'remision',label:'Remisión'},{value:'factura',label:'Factura'}];
  protected readonly opcionesModalidad=[{value:'talla',label:'Por talla o presentación'},{value:'a_medida',label:'Por confeccionar, sobre medidas'}];
@@ -79,7 +105,7 @@ export class HistorialCompras{
  private readonly fechaMedida=new Intl.DateTimeFormat('es-CO',{dateStyle:'medium',timeZone:'UTC'});
  protected readonly opcionesProductos=computed(()=>this.catalogo().map(p=>({value:p.id,label:p.referencia+' · '+p.nombre})));
  protected readonly opcionesMedidas=computed(()=>this.medidas().map((m,i)=>({value:m.id,
-  label:(m.fecha?this.fechaMedida.format(new Date(m.fecha+'T00:00:00Z')):'Sin fecha registrada')+' · N.º '+m.id+(i===0&&m.fecha?' · Más reciente':''),
+  label:(m.fecha?this.fechaMedida.format(new Date(m.fecha+'T00:00:00Z')):'Sin fecha registrada')+(m.id.startsWith('local-')?'':' · N.º '+m.id)+(i===0&&m.fecha?' · Más reciente':''),
   searchText:m.fecha??''
  })));
  protected readonly opcionesTallas=computed(()=>new Map(this.catalogo().map(p=>[p.id,p.stock.map(t=>({value:t.talla,label:t.talla+' · '+t.cantidad+' disponibles'}))])));
@@ -88,8 +114,6 @@ export class HistorialCompras{
  protected readonly ocupado=signal(false);
  protected readonly cargando=signal(false);
  protected readonly nueva=signal(false);
- // Oculto por ahora; los pedidos históricos siguen disponibles en Gestión de pedidos.
- protected readonly mostrarPedidosSinDocumento=false;
  protected readonly vincular=signal<string|null>(null);
  protected get fechaHoy(){return hoyColombia();}
  protected readonly borrador=signal<Borrador[]>([]);
@@ -124,15 +148,16 @@ export class HistorialCompras{
  protected readonly guardandoCobro=signal(false);
  protected readonly errorCobro=signal('');
  protected readonly pendienteVerificacion=signal(false);
- private movimiento: {pedido:string; monto:string; metodo:string; operacion:string}|null=null;
+ private movimiento: {pedido:string; monto:string; metodo:string; saldo:string; operacion:string}|null=null;
  private secuencia=0;
  private pedidoClave='';
  private consulta=0;
- constructor(){effect(()=>{const id=this.cliente();this.listado.set(null);this.paginaDocumentos.set(1);this.paginaAnteriores.set(1);this.paginaConfecciones.set(1);this.nueva.set(false);this.vincular.set(null);this.medidas.set([]);this.tomandoMedidas.set(null);this.avisoMedidas.set('');this.pedidoClave='';this.modoHistorial.set('todas');this.paginaSaldos.set(1);
+ constructor(){effect(()=>{const id=this.cliente();this.listado.set(null);this.paginaDocumentos.set(1);this.paginaAnteriores.set(1);this.paginaConfecciones.set(1);this.nueva.set(false);this.vincular.set(null);this.medidasConfirmadas.set([]);this.tomandoMedidas.set(null);this.avisoMedidas.set('');this.pedidoClave='';this.modoHistorial.set('todas');this.paginaSaldos.set(1);
   this.cobro.set(null);this.pendienteVerificacion.set(false);this.movimiento=null;
   });
   effect(()=>{
    const id=this.cliente(),abierto=this.detalleAbierto(),tamano=this.pageSize();
+   this.offline.saleSync();
    untracked(()=>{
     if(abierto&&this.listado()?.paginacion?.documentos.registrosPorPagina!==tamano) {
      this.paginaDocumentos.set(1);this.paginaConfecciones.set(1);this.paginaAnteriores.set(1);
@@ -160,11 +185,14 @@ export class HistorialCompras{
   void this.cargar();
  }
  protected async cargar(id=this.cliente(),abierto=this.detalleAbierto()){
+  if(!id)return;
   const sec=++this.consulta;
   const params:Record<string,string|number>=abierto?{paginaDocumentos:this.paginaDocumentos(),paginaAnteriores:this.paginaAnteriores(),paginaConfecciones:this.paginaConfecciones(),porPagina:this.pageSize()}:{soloResumen:'1'};
   this.cargando.set(true);
   try{
-   const r=await firstValueFrom(this.http.get<Historial>(this.base+'/clientes/'+id,{params}));
+   const r:Historial=String(id).startsWith('local-') ?
+    {saldoVentas:{pendiente:'0',cantidad:0,porConciliar:0},documentos:[],confecciones:[],anteriores:[],totalDocumentos:0,totalConfecciones:0,totalAnteriores:0,siguiente:null,siguienteAnterior:null}
+    : await firstValueFrom(this.http.get<Historial>(this.base+'/clientes/'+id,{params}));
    if(sec!==this.consulta)return;
    if(abierto)this.listado.set(r);
    this.saldoCliente.set(r.saldoVentas?{id,saldo:r.saldoVentas}:null);
@@ -183,7 +211,7 @@ export class HistorialCompras{
  }
  protected readonly saldoPorPedido=computed(()=>new Map(this.pendientes().map(p=>[p.id,p])));
  protected seleccionarCobro(p:PedidoConSaldo):void {
-  if(this.guardandoCobro()||this.pendienteVerificacion())return;
+  if(p.id.startsWith('local-')||this.guardandoCobro()||this.pendienteVerificacion())return;
   const indice=this.pendientes().findIndex(x=>x.id===p.id);
   if(indice<0)return;
   this.paginaSaldos.set(Math.floor(indice/this.porPaginaSaldo)+1);
@@ -193,6 +221,7 @@ export class HistorialCompras{
     {injector:this.injector});
  }
  protected puedeCobrar(p:PedidoConSaldo):boolean{
+  if(p.id.startsWith('local-'))return false;
   return this.auth.canManage('pedidos') &&
     ['pedido','pendiente','en confección','listo','terminado','termidado','entregado'].includes(p.estado?.trim().toLowerCase()??'');
  }
@@ -217,11 +246,11 @@ export class HistorialCompras{
      confirmLabel:'Registrar pago',tone:'warning'});
     if(!aprobado||cliente!==this.cliente())return;
     const tipo=String(await this.metodos.methodId(metodo));
-    this.movimiento={pedido:p.id,monto:decimal(monto),metodo:tipo,operacion:crypto.randomUUID().replaceAll('-','')};
+    this.movimiento={pedido:p.id,monto:decimal(monto),metodo:tipo,saldo:decimal(saldo),operacion:crypto.randomUUID().replaceAll('-','')};
    }
-   const {pedido,monto:valor,metodo:tipo,operacion}=this.movimiento;
+   const {pedido,monto:valor,metodo:tipo,operacion,saldo:saldoEsperado}=this.movimiento;
    await firstValueFrom(this.http.post(environment.apiUrl+'/pedidos-productos/clientes/'+cliente+'/'+pedido+'/movimientos',
-    {accion:'abono',monto:valor,metodo:tipo,operacion}));
+    {accion:'abono',monto:valor,metodo:tipo,operacion,saldo_esperado:saldoEsperado}));
    if(cliente!==this.cliente())return;
    this.movimiento=null;this.cobro.set(null);this.pendienteVerificacion.set(false);
    this.estado.set('Pago registrado para el pedido #'+p.numero+'.');
@@ -229,6 +258,7 @@ export class HistorialCompras{
    this.paginaSaldos.update(n=>Math.min(n,Math.max(1,Math.ceil(this.pendientes().length/this.porPaginaSaldo))));
   }catch(e){
    if(cliente!==this.cliente())return;
+   if(isOfflinePending(e)){this.movimiento=null;this.cobro.set(null);this.pendienteVerificacion.set(false);this.estado.set(pendingMessage);return;}
    if(this.movimiento && (!(e instanceof HttpErrorResponse)||e.status===0||e.status>=500)){
     this.pendienteVerificacion.set(true);
     this.errorCobro.set('No se pudo confirmar el pago. Reintenta el mismo registro para evitar duplicarlo.');
@@ -265,8 +295,8 @@ export class HistorialCompras{
   this.cargandoMedidas.set(true);
   this.errorMedidas.set('');
   try{
-   const r=await firstValueFrom(this.http.get<{medidas:{id:string;fecha:string|null}[]}>(environment.apiUrl+'/medidas-clientes/'+cliente));
-   if(this.cliente()===cliente&&consulta===this.medidasConsulta)this.medidas.set(r.medidas);
+   const r=String(cliente).startsWith('local-') ? {medidas:[]} : await firstValueFrom(this.http.get<{medidas:{id:string;fecha:string|null}[]}>(environment.apiUrl+'/medidas-clientes/'+cliente));
+   if(this.cliente()===cliente&&consulta===this.medidasConsulta)this.medidasConfirmadas.set(r.medidas);
   }catch{
    if(this.cliente()===cliente&&consulta===this.medidasConsulta)this.errorMedidas.set('No se pudieron consultar las medidas. Inténtalo de nuevo.');
   }finally{if(consulta===this.medidasConsulta)this.cargandoMedidas.set(false);}
@@ -292,11 +322,15 @@ export class HistorialCompras{
   try{
    const r=await firstValueFrom(this.http.post<{id:string}>(environment.apiUrl+'/medidas-clientes/'+cliente,{fecha,dimensiones,observaciones:datos.get('nota')??''}));
    if(this.cliente()!==cliente)return;
-   this.medidas.update(rows=>[{id:r.id,fecha},...rows.filter(m=>m.id!==r.id)]);
+   this.medidasConfirmadas.update(rows=>[{id:r.id,fecha},...rows.filter(m=>m.id!==r.id)]);
    this.cambiar(linea,{medida:r.id});
    this.cerrarMedidas();this.avisoMedidas.set('Medidas guardadas y seleccionadas para el producto.');
    await this.recargarMedidas();
   }catch(e){
+   if(this.cliente()===cliente&&isOfflinePending(e)){
+    const op=(e as HttpErrorResponse).error.operacion;
+    if(typeof op==='string'){this.cambiar(linea,{medida:'local-'+op});this.cerrarMedidas();this.avisoMedidas.set('Medidas guardadas y seleccionadas para el producto.');return;}
+   }
    if(this.cliente()===cliente)this.errorMedidas.set(e instanceof HttpErrorResponse && typeof e.error?.error==='string'? e.error.error:'No se pudieron guardar las medidas.');
   }finally{this.guardandoMedidas.set(false);}
  }
@@ -351,6 +385,8 @@ export class HistorialCompras{
   const lineas=this.borrador().map(l=>({...l,
    descuento:decimal(centavos(l.descuento)!),
    precioEsperado:this.producto(l.producto)!.precio,
+   productoReferencia:this.producto(l.producto)!.referencia,
+   productoNombre:this.producto(l.producto)!.nombre,
    observaciones:l.modalidad==='a_medida'?l.observaciones.trim():undefined
   }));
   this.error.set('');this.ocupado.set(true);
@@ -361,9 +397,9 @@ export class HistorialCompras{
    if(!await this.confirm.ask({title:'Registrar venta',message:mensaje,confirmLabel:'Registrar venta',tone:'warning'}))return;
    const abono=resumen.abono>0n&&metodo ? {monto:decimal(resumen.abono),metodo:String(await this.metodos.methodId(metodo))} : undefined;
    if(!this.pedidoClave)this.pedidoClave=Array.from(crypto.getRandomValues(new Uint8Array(16)),x=>x.toString(16).padStart(2,'0')).join('');
-   const r=await firstValueFrom(this.http.post<{id:string;numero:string}>(this.base+'/clientes/'+cliente,{...data,lineas,abono,operacion:this.pedidoClave}));
+   const r=await firstValueFrom(this.http.post<{id:string;numero:string}>(this.base+'/clientes/'+cliente,{...data,lineas,abono,operacion:this.pedidoClave,clienteNombre:this.clienteNombre()}));
    this.ventaRegistrada.emit();this.pedidoClave='';this.nueva.set(false);this.estado.set('Venta registrada: '+this.nombreDocumento(String(data['tipo']))+' '+r.numero+'.');this.paginaDocumentos.set(1);await this.cargar(cliente);
-  }catch(e){if(e instanceof HttpErrorResponse&&e.status>=400&&e.status<500)this.pedidoClave='';this.mensaje(e);}finally{this.ocupado.set(false);}
+  }catch(e){if(isOfflinePending(e)){this.pedidoClave='';this.nueva.set(false);this.estado.set(pendingMessage);return;}if(e instanceof HttpErrorResponse&&e.status>=400&&e.status<500)this.pedidoClave='';this.mensaje(e);}finally{this.ocupado.set(false);}
  }
  protected async asociar(form:HTMLFormElement,pedido:string){
   if(this.ocupado())return;

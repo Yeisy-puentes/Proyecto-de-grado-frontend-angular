@@ -7,6 +7,14 @@
   </div>
 
   <div class="topbar__right">
+    @if (!offline.online()) {
+      <span class="topbar__offline" role="status">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+          <path d="M10.3 4.4 2.1 18a1.6 1.6 0 0 0 1.4 2.4h17a1.6 1.6 0 0 0 1.4-2.4L13.7 4.4a2 2 0 0 0-3.4 0Z"/><path d="M12 9v4m0 3h.01"/>
+        </svg>
+        Trabajando sin conexión
+      </span>
+    }
     @if(auth.canView('agenda')) {
     <div class="notif" [class.is-open]="notifOpen()">
       <button class="notif__btn" type="button" aria-label="Notificaciones" (click)="toggleNotif()">

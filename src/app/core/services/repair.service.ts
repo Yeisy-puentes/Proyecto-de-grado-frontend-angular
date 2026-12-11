@@ -1,6 +1,10 @@
 import { Pagina } from '../models/paginacion.model';
 import { AuthService } from '../auth/auth.service';
-import { HttpClient } from '@angular/common/http';
+import { isOfflinePending } from '../offline/offline-policy';
+import { referenceForRepair } from '../offline/local-repairs';
+import { OfflineService } from '../offline/offline.service';
+import { localRepairLabel, localRepairStatus } from '../offline/offline.service';
+import { HttpClient, HttpContext } from '@angular/common/http';
 import { Injectable, inject, signal } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 import { environment } from '../../../environments/environment';
@@ -28,6 +32,7 @@ export class RepairService {
   readonly repairs = this.repairsState.asReadonly();
   readonly loading = signal(false);
   readonly cambios = signal(0);
+  private readonly offlineState=inject(OfflineService);
   private readonly notificacionesState = signal<Repair[]>([]);
   readonly notificaciones = this.notificacionesState.asReadonly();
   async cargarNotificaciones(): Promise<void> {
@@ -64,15 +69,16 @@ export class RepairService {
   }
 
   /** Crea el arreglo; si trae abono, el backend guarda los dos en una sola transacción. */
-  async create(data: RepairFormData, initialPayment: { amount: number; method: PaymentMethod } | null = null): Promise<Repair> {
+  async create(data: RepairFormData, initialPayment: { amount: number; method: PaymentMethod } | null = null, clientName = ''): Promise<Repair> {
     const body: ApiArregloInput = await this.toApi(data);
+    if(data.clientOperation)body.cliente_operacion=data.clientOperation;
     if (initialPayment) {
       body.abono_inicial = {
         monto: initialPayment.amount,
         id_tipo_pago: await this.catalog.methodId(initialPayment.method),
       };
     }
-    const repair = mapRepair(await firstValueFrom(this.http.post<ApiArreglo>(this.url, body)));
+    const repair = mapRepair(await firstValueFrom(this.http.post<ApiArreglo>(this.url, body, {context:new HttpContext().set(localRepairLabel,clientName).set(localRepairStatus,data.status)})));
     this.upsert(repair);
     return repair;
   }
@@ -96,6 +102,21 @@ export class RepairService {
     const repair = mapRepair(res);
     this.upsert(repair);
     return { repair, email: res.notificacion_correo ?? null };
+  }
+
+  async advanceStatus(repair:Repair,hacia:'en_proceso'|'listo'):Promise<{repair:Repair;email:EmailNotification|null}>{
+    const url=this.url+'/'+referenceForRepair(repair)+'/estado';
+    const operacion=crypto.randomUUID().replaceAll('-','');
+    try{
+      const res=await firstValueFrom(this.http.post<ApiArreglo>(url,{desde:repair.status,hacia,operacion}));
+      const actualizado=mapRepair(res);
+      this.upsert(actualizado);
+      return {repair:actualizado,email:res.notificacion_correo??null};
+    }catch(e){
+      if(!isOfflinePending(e))throw e;
+      await this.offlineState.refresh();
+      return {repair:this.offlineState.projectRepairState(repair),email:null};
+    }
   }
 
   async markDelivered(id: number): Promise<Repair> {

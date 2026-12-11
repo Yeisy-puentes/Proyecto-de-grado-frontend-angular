@@ -1,3 +1,5 @@
+import type { LocalOrder } from '../../../core/offline/local-orders';
+import { SyncIndicator } from '../../../shared/components/sync-indicator';
 import type { MarcaDiaNoLaborable } from '../../../core/utils/calendario-colombia';
 import { NgTemplateOutlet } from '@angular/common';
 import { Component, input, output } from '@angular/core';
@@ -7,7 +9,7 @@ import { Repair, STATUS_LABELS, statusClass } from '../../../core/models/repair.
 import { Time12Pipe } from '../../../shared/pipes/time12.pipe';
 
 /** Elemento de la agenda: entrega de un arreglo o recordatorio (ordenados por hora). */
-export type AgendaEntrega = { tipo: "confeccion" | "producto"; pedidoId?: string; documentoTipo?: string|null; documentoNumero?:string|null; id: string; clienteId: number; cliente: string; fecha: string; hora: string | null; estado: string | null; detalle: string | null; referidoPor: string | null };
+export type AgendaEntrega = { tipo: "confeccion" | "producto"; pedidoId?: string; documentoTipo?: string|null; documentoNumero?:string|null; id: string; clienteId: number|string; local?: LocalOrder; cliente: string; fecha: string; hora: string | null; estado: string | null; detalle: string | null; referidoPor: string | null };
 export type AgendaEvent = { kind: "entrega"; time: string; item: AgendaEntrega } | { kind: 'repair'; time: string; repair: Repair } | { kind: 'reminder'; time: string; reminder: Reminder };
 
 export interface WeekDay {
@@ -23,7 +25,7 @@ export interface WeekDay {
 /** Vista de semana de la agenda: 7 columnas (domingo a sábado) con tarjetas compactas. */
 @Component({
   selector: 'app-week-view',
-  imports: [Time12Pipe, RouterLink, NgTemplateOutlet],
+  imports: [SyncIndicator, Time12Pipe, RouterLink, NgTemplateOutlet],
   templateUrl: './week-view.html',
   styleUrl: './week-view.css',
 })

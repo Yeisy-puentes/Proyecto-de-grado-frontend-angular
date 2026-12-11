@@ -1,3 +1,6 @@
+import { referenceForRepair } from '../../core/offline/local-repairs';
+import { OfflineService } from '../../core/offline/offline.service';
+import { SyncIndicator } from '../../shared/components/sync-indicator';
 import { marcaDiaNoLaborable, type MarcaDiaNoLaborable } from '../../core/utils/calendario-colombia';
 import { DateHolidaysDirective } from '../../shared/components/date-picker-dialog/date-holidays.directive';
 import { HttpClient } from '@angular/common/http';
@@ -65,14 +68,16 @@ const EVENT_LABELS: Record<AgendaStatus | 'recordatorio', [string, string]> = {
 
 @Component({
   selector: 'app-agenda',
-  imports: [DateHolidaysDirective, RouterLink, FormsModule, CurrencyPipe, DatePipe, TitleCasePipe, CopCurrencyPipe, Time12Pipe, FieldError, FormValidation, WeekView, SelectDropdown],
+  imports: [SyncIndicator, DateHolidaysDirective, RouterLink, FormsModule, CurrencyPipe, DatePipe, TitleCasePipe, CopCurrencyPipe, Time12Pipe, FieldError, FormValidation, WeekView, SelectDropdown],
   templateUrl: './agenda.html',
   // agenda.touch.css: ajustes para teléfonos y tabletas (aparte por el límite de tamaño por hoja de estilos).
   styleUrls: ['./agenda.css', './agenda.touch.css'],
 })
 export class Agenda implements OnInit {
+  protected readonly referenceForRepair = referenceForRepair;
   protected readonly access = inject(AuthService);
   private readonly http = inject(HttpClient);
+  private readonly offline = inject(OfflineService);
   private readonly arreglosAgenda = signal<Repair[]>([]);
   private readonly entregasConFicha = signal<AgendaEntrega[]>([]);
   protected readonly cargandoEntregas = signal(false);
@@ -105,7 +110,11 @@ export class Agenda implements OnInit {
   });
   private readonly entregasPorDia = computed(() => {
     const map = new Map<string, AgendaEntrega[]>();
-    for (const item of this.entregasConFicha()) {
+    const pendientes:AgendaEntrega[]=this.offline.pendingOrders()
+      .filter(p=>p.modalidad==='a_medida'&&p.prevista)
+      .map(p=>({tipo:'confeccion',id:p.id,pedidoId:p.id,clienteId:p.cliente_id,cliente:p.cliente,fecha:p.prevista,hora:p.hora,
+         estado:p.estado,detalle:p.producto,referidoPor:null,documentoTipo:p.documento_tipo,local:p}));
+    for (const item of [...this.entregasConFicha(),...pendientes]) {
       const rows = map.get(item.fecha) ?? [];
       rows.push(item);
       map.set(item.fecha, rows);
@@ -142,6 +151,8 @@ export class Agenda implements OnInit {
   constructor() {
     effect((onCleanup) => {
       const params = this.rangoEntregas();
+      this.offline.repairSync();
+      this.offline.saleSync();
       this.arreglosAgenda.set([]);
       this.entregasConFicha.set([]);
       this.cargandoEntregas.set(true);
@@ -195,7 +206,8 @@ export class Agenda implements OnInit {
 
   /** Arreglos con cita en agenda, aunque ya estén entregados. */
   private readonly agendaRepairs = computed(() =>
-    this.arreglosAgenda().filter((r) => r.status !== 'dado_de_baja' && r.deliveryDate),
+    [...this.arreglosAgenda().map(r=>this.offline.projectRepairState(r)), ...this.offline.pendingRepairs().map(r=>this.offline.localRepairView(r))]
+      .filter(r=>r.status !== 'dado_de_baja' && r.deliveryDate),
   );
 
   // ---------- Vista de mes ----------
@@ -306,7 +318,7 @@ export class Agenda implements OnInit {
   protected openRepair(key: string, repairId: number): void {
     this.openDay(key);
     // Si el arreglo no está pendiente, se muestran todos para que se vea desplegado.
-    const repair = this.arreglosAgenda().find((r) => r.id === repairId);
+    const repair = this.agendaRepairs().find((r) => r.id === repairId);
     if (repair && repair.status !== 'pendiente') this.dayFilter.set('all');
     this.expandedRepairId.set(repairId);
   }
@@ -375,6 +387,10 @@ export class Agenda implements OnInit {
     const clave=this.claveEntrega(item);
     if(this.panelEntrega()?.clave===clave){this.panelEntrega.set(null);return;}
     this.expandedRepairId.set(null);
+    if(item.local){
+      this.panelEntrega.set({clave,estado:'listo',detalle:{...item.local,fecha_medida:item.local.fecha_medida}});
+      return;
+    }
     const puedeConsultar=this.access.canView('pedidos') && !!item.pedidoId;
     const panel:PanelEntrega={clave,estado:puedeConsultar?'cargando':'resumen'};
     this.panelEntrega.set(panel);
@@ -402,8 +418,8 @@ export class Agenda implements OnInit {
   protected async changeStatus(repair: Repair, status: 'en_proceso' | 'listo'): Promise<void> {
     this.changingId.set(repair.id);
     try {
-      const { repair: actualizado, email } = await this.repairService.changeStatus(repair.id, status);
-      this.arreglosAgenda.update(rows => rows.map(r => r.id === actualizado.id ? actualizado : r));
+      const { repair: actualizado, email } = await this.repairService.advanceStatus(repair, status);
+      if(!actualizado.estadoLocal)this.arreglosAgenda.update(rows => rows.map(r => r.id === actualizado.id ? actualizado : r));
       this.toast.success(`Arreglo marcado como "${STATUS_LABELS[status]}"`);
       if (email) {
         email.enviado

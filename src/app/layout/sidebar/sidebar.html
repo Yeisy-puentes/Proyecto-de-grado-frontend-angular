@@ -18,10 +18,16 @@
         class="nav-item"
         [routerLink]="item.path"
         routerLinkActive="is-active"
-        [title]="item.label"
+        [title]="item.icon === 'settings' && !online() ? 'Configuración no está disponible sin conexión' : item.label"
+        [attr.aria-label]="item.icon === 'settings' && !online() ? 'Configuración, requiere conexión' : item.label"
         (click)="layout.closeMobileSidebar()"
       >
         <span class="nav-item__icon">
+          @if (item.icon === 'settings' && !online()) {
+            <svg class="nav-item__warning" data-testid="config-offline-warning" aria-hidden="true" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M10.3 4.4 2.1 18a1.6 1.6 0 0 0 1.4 2.4h17a1.6 1.6 0 0 0 1.4-2.4L13.7 4.4a2 2 0 0 0-3.4 0Z"/><path d="M12 9v4m0 3h.01"/>
+            </svg>
+          }
           @switch (item.icon) {
             @case ('dashboard') {
               <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="9"/><rect x="14" y="3" width="7" height="5"/><rect x="14" y="12" width="7" height="9"/><rect x="3" y="16" width="7" height="5"/></svg>

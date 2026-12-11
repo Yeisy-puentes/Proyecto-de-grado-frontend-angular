@@ -1,3 +1,7 @@
+import { SyncIndicator } from '../../shared/components/sync-indicator';
+import { OfflineService } from '../../core/offline/offline.service';
+import { normalizeLocalRepair } from '../../core/offline/local-repairs';
+import { isOfflinePending, pendingMessage } from '../../core/offline/offline-policy';
 import { preferenciaTamanoPagina } from '../../core/utils/tamano-pagina';
 import { Paginacion } from '../../core/models/paginacion.model';
 import { EditarPrecio } from '../../shared/components/editar-precio/editar-precio';
@@ -97,7 +101,7 @@ import { MoneyInput } from '../../shared/forms/money-input.directive';
 
 @Component({
   selector: 'app-repairs',
-  imports: [EditarPrecio, DateHolidaysDirective, BajaTrabajo, FormsModule, RouterLink, DatePipe, CopCurrencyPipe, Time12Pipe, StatusBadge, PaymentMethodSelector, PaymentEditModal, ClientFormModal, FieldError, FormValidation, MoneyInput, Pagination, SelectDropdown, DatePickerDialog],
+  imports: [SyncIndicator, EditarPrecio, DateHolidaysDirective, BajaTrabajo, FormsModule, RouterLink, DatePipe, CopCurrencyPipe, Time12Pipe, StatusBadge, PaymentMethodSelector, PaymentEditModal, ClientFormModal, FieldError, FormValidation, MoneyInput, Pagination, SelectDropdown, DatePickerDialog],
   templateUrl: './repairs.html',
   styleUrl: './repairs.css',
   host: {
@@ -149,6 +153,15 @@ export class Repairs implements OnDestroy {
   protected readonly pageSize = this.preferenciaPagina.tamano;
   protected readonly fillHeight = signal(0);
   protected readonly pagedRepairs = signal<Repair[]>([]);
+  protected readonly filasConEstado=computed(()=>this.pagedRepairs().map(r=>this.offline.projectRepairState(r)));
+  private readonly offline=inject(OfflineService);
+  protected readonly pendingRepairs=computed(()=>{
+    if(this.page()!==1)return [];
+    const status=this.statusFilter();
+    const term=normalizeLocalRepair(this.search()), date=this.searchDateKey();
+    return this.offline.pendingRepairs().filter(r=>(status==='all'||r.status===status)&&(date?r.deliveryDate===date:(normalizeLocalRepair(r.clientName+' '+r.description+' '+(r.number??'')+' R'+(r.number??'')).includes(term))));
+  });
+  protected readonly filasVisibles=computed(()=>[...this.pendingRepairs().map(r=>this.offline.localRepairView(r)),...this.filasConEstado()]);
   protected readonly paginacion = signal<Paginacion|null>(null);
   protected readonly conteos = signal<Record<string,number>>({});
   private readonly clienteDetalle = signal<Client|null>(null);
@@ -157,6 +170,7 @@ export class Repairs implements OnDestroy {
     effect(onCleanup=>{
       const term=this.search().trim(), estado=this.statusFilter(), pagina=this.page(), porPagina=this.pageSize();
       this.repairService.cambios();
+      this.offline.repairSync();
       const fecha=fechaBusqueda(term);
       this.loading.set(true);
       let vigente=true;
@@ -255,7 +269,16 @@ export class Repairs implements OnDestroy {
   }
 
   // ---------- Cambio rápido de estado (clic en la etiqueta) ----------
-  protected readonly statuses = REPAIR_STATUSES;
+  protected opcionesEstado(repair:Repair):readonly RepairStatus[]{
+    if(!this.access.canManage('arreglos')||repair.estadoVisible||repair.status==='dado_de_baja'||repair.local?.issue||repair.estadoLocal?.issue)return [];
+    if(repair.status==='pendiente')return ['en_proceso','listo'];
+    if(repair.local||this.offline.online?.()===false)return repair.status==='en_proceso'?['listo']:[];
+    return REPAIR_STATUSES;
+  }
+
+  protected puedeNotificarEstado(repair:Repair):boolean{
+    return !repair.local&&this.offline.online?.()!==false;
+  }
   protected readonly statusLabels = STATUS_LABELS;
   protected readonly statusMenu = signal<{ repair: Repair; top: number; left: number } | null>(null);
   protected readonly changingStatusId = signal<number | null>(null);
@@ -284,7 +307,7 @@ export class Repairs implements OnDestroy {
 
   protected async changeStatus(repair: Repair, status: RepairStatus): Promise<void> {
     this.statusMenu.set(null);
-    if (status === repair.status) return;
+    if (status === repair.status || !this.opcionesEstado(repair).includes(status)) return;
     // "Entregar" no cambia el estado aquí: lleva al detalle del cliente con ese arreglo abierto
     // para cobrar el saldo (si lo hay) y marcarlo como entregado desde allí.
     if (status === 'entregado') {
@@ -294,7 +317,8 @@ export class Repairs implements OnDestroy {
 
     this.changingStatusId.set(repair.id);
     try {
-      const { repair: updated, email } = await this.repairService.changeStatus(repair.id, status);
+      const esAvance=(status==='en_proceso'&&repair.status==='pendiente')||(status==='listo'&&['pendiente','en_proceso'].includes(repair.status));
+      const { repair: updated, email } = esAvance ? await this.repairService.advanceStatus(repair,status) : await this.repairService.changeStatus(repair.id, status);
       this.toast.success(`${updated.code} ahora está en "${STATUS_LABELS[status]}".`);
       this.notifyEmailResult(updated, email);
     } catch (err) {
@@ -356,7 +380,7 @@ export class Repairs implements OnDestroy {
     }
     this.savingPayment.set(true);
     try {
-      await this.paymentService.create(repair.id, amount, method);
+      await this.paymentService.create(repair.id, amount, method, repair.balance);
       const remaining = repair.balance - amount;
       this.toast.success(
         remaining > 0
@@ -365,6 +389,7 @@ export class Repairs implements OnDestroy {
       );
       this.paymentRepair.set(null);
     } catch (err) {
+      if (isOfflinePending(err)) { this.toast.success(pendingMessage); this.paymentRepair.set(null); return; }
       this.toast.error(apiErrorMessage(err, 'No se pudo registrar el pago'));
     } finally {
       this.savingPayment.set(false);
@@ -377,7 +402,7 @@ export class Repairs implements OnDestroy {
   /** Se busca en la lista para que el panel se actualice solo al cambiar estado o registrar pagos. */
   protected readonly detailRepair = computed(() => {
     const id = this.detailId();
-    return id === null ? null : (this.pagedRepairs().find((r) => r.id === id) ?? null);
+    return id === null ? null : (this.filasConEstado().find((r) => r.id === id) ?? this.pendingRepairs().map(r=>this.offline.localRepairView(r)).find(r=>r.id===id) ?? null);
   });
 
   protected readonly detailPayments = computed(() => {
@@ -396,6 +421,7 @@ export class Repairs implements OnDestroy {
   protected openDetail(repair: Repair, event: MouseEvent): void {
     // Los botones de la fila (estado, pago, editar, eliminar) tienen su propia acción.
     if ((event.target as HTMLElement).closest('button, a')) return;
+    if(repair.local){this.openLocalDetail(repair);return;}
     this.statusMenu.set(null);
     this.detailId.set(repair.id);
     this.clienteDetalle.set(null);
@@ -404,6 +430,12 @@ export class Repairs implements OnDestroy {
     }).catch(()=>{});
     void this.paymentService.syncRepair(repair.id).catch(error=>this.toast.error(apiErrorMessage(error,'No se pudieron cargar los pagos')));
 
+  }
+
+  protected openLocalDetail(repair:Repair): void {
+    this.statusMenu.set(null);
+    this.clienteDetalle.set(null);
+    this.detailId.set(repair.id);
   }
 
   protected closeDetail(): void {
@@ -420,7 +452,7 @@ export class Repairs implements OnDestroy {
   protected form: RepairForm = emptyForm();
 
   protected readonly clientQuery = signal('');
-  protected readonly selectedClient = signal<Pick<Client, 'id' | 'name' | 'cedula' | 'phone'> | null>(null);
+  protected readonly selectedClient = signal<Pick<Client, 'id' | 'name' | 'cedula' | 'phone' | 'operacionLocal'> | null>(null);
   protected readonly clientSuggestions = signal<Client[]>([]);
   protected readonly searchingClients = signal(false);
   private searchTimer?: ReturnType<typeof setTimeout>;
@@ -477,7 +509,7 @@ export class Repairs implements OnDestroy {
     this.searchTimer = setTimeout(async () => {
       try {
         const results = await this.clientService.search(term);
-        if (this.clientQuery().trim() === term) this.clientSuggestions.set(results);
+        if (this.clientQuery().trim() === term) this.clientSuggestions.set(this.editing()?results.filter(c=>c.id>0):results);
       } catch (err) {
         this.toast.error(apiErrorMessage(err, 'No se pudo buscar el cliente'));
       } finally {
@@ -486,7 +518,7 @@ export class Repairs implements OnDestroy {
     }, 300);
   }
 
-  protected selectClient(client: Pick<Client, 'id' | 'name' | 'cedula' | 'phone'>): void {
+  protected selectClient(client: Pick<Client, 'id' | 'name' | 'cedula' | 'phone' | 'operacionLocal'>): void {
     this.selectedClient.set(client);
     this.clientQuery.set('');
     this.clientSuggestions.set([]);
@@ -530,6 +562,7 @@ export class Repairs implements OnDestroy {
 
     const data: RepairFormData = {
       clientId: client.id,
+      clientOperation: client.operacionLocal,
       description: this.form.description,
       status: this.form.status,
       deliveryDate: this.form.deliveryDate,
@@ -556,12 +589,13 @@ export class Repairs implements OnDestroy {
       } else {
         // El arreglo y su abono se guardan juntos en el backend (si uno falla, no se guarda ninguno).
         const abono = initialPayment > 0 && this.form.paymentMethod ? { amount: initialPayment, method: this.form.paymentMethod } : null;
-        const repair = await this.repairService.create(data, abono);
+        const repair = await this.repairService.create(data, abono, this.selectedClient()?.name);
         if (abono) await this.paymentService.syncRepair(repair.id);
         this.toast.success(`Arreglo ${repair.code} registrado.`);
       }
       this.repairModalOpen.set(false);
     } catch (err) {
+      if (isOfflinePending(err)) { this.toast.success(pendingMessage); this.repairModalOpen.set(false); return; }
       this.toast.error(apiErrorMessage(err, 'No se pudo guardar el arreglo'));
     } finally {
       this.saving.set(false);
@@ -593,6 +627,13 @@ export class Repairs implements OnDestroy {
       this.newClientModalOpen.set(false);
       this.toast.success(`Cliente ${client.name} creado.`);
     } catch (err) {
+      if(isOfflinePending(err)){
+        const operacion=(err as {error:{operacion:string}}).error.operacion;
+        if(operacion&&!this.editing())this.selectClient({id:0,operacionLocal:operacion,name:data.name,cedula:data.cedula,phone:data.phone});
+        this.newClientModalOpen.set(false);
+        this.toast.success(pendingMessage);
+        return;
+      }
       this.toast.error(apiErrorMessage(err, 'No se pudo crear el cliente'));
     }
   }

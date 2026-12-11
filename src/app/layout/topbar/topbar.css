@@ -219,3 +219,7 @@
   padding: 0.125rem 0.5rem;
   border-radius: var(--radius-full);
 }
+
+.topbar__offline{display:inline-flex;align-items:center;gap:.3rem;padding:.3rem .55rem;border-radius:.55rem;background:#fff1cd;color:#624004;font-size:.8rem;font-weight:650;line-height:1.1}
+.topbar__offline svg{flex-shrink:0}
+@media(max-width:540px){.topbar__offline{max-width:9.5rem}}

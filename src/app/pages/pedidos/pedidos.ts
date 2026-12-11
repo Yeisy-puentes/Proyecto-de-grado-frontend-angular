@@ -1,3 +1,7 @@
+import { normalize } from '../../core/utils/text.utils';
+import { SyncIndicator } from '../../shared/components/sync-indicator';
+import { OfflineService } from '../../core/offline/offline.service';
+import { isOfflinePending, pendingMessage } from '../../core/offline/offline-policy';
 import { preferenciaTamanoPagina } from '../../core/utils/tamano-pagina';
 import { inicialesCliente } from '../../core/utils/iniciales-cliente';
 import { EditarPrecio } from '../../shared/components/editar-precio/editar-precio';
@@ -11,7 +15,7 @@ import { urlPage, urlParam } from '../../core/utils/url-state';
 import { CAMPOS_MEDIDAS } from '../../core/models/medidas-campos';
 import { Time12Pipe } from '../../shared/pipes/time12.pipe';
 import { BajaTrabajo } from '../../shared/components/baja-trabajo/baja-trabajo';
-import { afterNextRender, Component, computed, DestroyRef, inject, Injector, signal } from '@angular/core';
+import { afterNextRender, Component, computed, effect, untracked, DestroyRef, inject, Injector, signal } from '@angular/core';
 import { CurrencyPipe, DatePipe, NgTemplateOutlet } from '@angular/common';
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { ActivatedRoute, RouterLink } from '@angular/router';
@@ -21,10 +25,10 @@ import { ConfirmService } from '../../core/services/confirm.service';
 import { AuthService } from '../../core/auth/auth.service';
 import { environment } from '../../../environments/environment';
 type Pago={id:string;monto:string;clase:string;fecha:string|null;metodo:string|null};
-type Pedido={id:string;numero:string;cliente_id:number;cliente:string;producto:string;referencia:string;talla:string;modalidad:'talla'|'a_medida'|null;medida:string|null;fecha_medida:string|null;saldo:string|null;cantidad:number;valor:string|null;descuento:string|null;bono:string|null;observaciones:string|null;referido_por:string|null;estado:string;prevista:string|null;hora:string|null;entrega:string|null;pagos:Pago[];ingreso?:string|null;hora_entrega?:string|null;precio_unitario?:string|null;documento_numero?:string|null;documento_tipo?:'factura'|'remision'|null;pagado?:string;toma?:{dimensiones:Record<string,string|number|null>;observaciones:string|null}|null};
+type Pedido={id:string;numero:string;cliente_id:number|string;local?:boolean;issue?:string;cliente:string;producto:string;referencia:string;talla:string;modalidad:'talla'|'a_medida'|null;medida:string|null;fecha_medida:string|null;saldo:string|null;cantidad:number;valor:string|null;descuento:string|null;bono:string|null;observaciones:string|null;referido_por:string|null;estado:string;prevista:string|null;hora:string|null;entrega:string|null;pagos:Pago[];ingreso?:string|null;hora_entrega?:string|null;precio_unitario?:string|null;documento_numero?:string|null;documento_tipo?:'factura'|'remision'|null;pagado?:string;toma?:{dimensiones:Record<string,string|number|null>;observaciones:string|null}|null};
 type Producto={id:string;referencia:string;nombre:string;descripcion:string;precio:string|null};
 @Component({
- imports:[EditarPrecio, RouterLink, CurrencyPipe, DatePipe,BajaTrabajo,Time12Pipe,NgTemplateOutlet,DateHolidaysDirective,Pagination,SearchBox,SelectDropdown,StatusBadge],
+ imports:[SyncIndicator,EditarPrecio, RouterLink, CurrencyPipe, DatePipe,BajaTrabajo,Time12Pipe,NgTemplateOutlet,DateHolidaysDirective,Pagination,SearchBox,SelectDropdown,StatusBadge],
  templateUrl:'./pedidos.html',styleUrl:'./pedidos.css',
  host:{'(document:click)':'cerrarMenuEstado()', '(window:resize)':'cerrarMenuEstado()'}
 })
@@ -35,6 +39,7 @@ export class Pedidos {
  protected readonly nuevo=this.route.snapshot.queryParamMap.get('nuevo')==='1';
  protected readonly enfocado=signal(this.route.snapshot.queryParamMap.get('pedido'));
  private readonly http=inject(HttpClient);
+ private readonly offline=inject(OfflineService);
  private readonly clientes=inject(ClientService);
  private readonly confirmar=inject(ConfirmService);
  private readonly base=environment.apiUrl+'/pedidos-productos';
@@ -49,9 +54,16 @@ export class Pedidos {
  protected readonly fechaFiltro=this.id?signal(''):urlParam('fecha','');
  protected readonly total=signal(0);
  protected readonly conteos=signal<{estado:string;cantidad:number}[]>([]);
+ private readonly pedidosLocalesCoincidentes=computed(()=>{
+  const term=normalize(this.consulta()),fecha=this.fechaFiltro(),pedido=this.enfocado();
+  return this.offline.pendingOrders().filter(p=>(!this.id||p.cliente_id===this.id)&&(!pedido||pedido===p.id)&&
+    (!fecha||p.prevista===fecha)&&(!term||normalize([p.cliente,p.producto,p.referencia,p.documento_tipo,p.numero,"#"+p.numero].join(' ')).includes(term)));
+ });
+ private readonly pedidosLocalesFiltrados=computed(()=>this.estadoFiltro()&&this.estadoFiltro()!=='Pendiente'?[]:this.pedidosLocalesCoincidentes());
+ protected readonly totalVisible=computed(()=>this.total()+this.pedidosLocalesFiltrados().length);
  protected readonly opcionesEstado=computed(()=>[
-  {value:'',label:'Todos',count:this.conteos().reduce((n,x)=>n+Number(x.cantidad),0)},
-  ...['Pendiente','En confección','Listo','Entregado','Archivado','Dado de baja'].map(value=>({value,label:value,count:Number(this.conteos().find(x=>x.estado===value)?.cantidad??0)}))
+  {value:'',label:'Todos',count:this.conteos().reduce((n,x)=>n+Number(x.cantidad),0)+this.pedidosLocalesCoincidentes().length},
+  ...['Pendiente','En confección','Listo','Entregado','Archivado','Dado de baja'].map(value=>({value,label:value,count:Number(this.conteos().find(x=>x.estado===value)?.cantidad??0)+(value==='Pendiente'?this.pedidosLocalesCoincidentes().length:0)}))
  ]);
  protected readonly pedidoAbierto=signal<string|null>(null);
  protected readonly nuevoPedidoAbierto=signal(false);
@@ -60,7 +72,7 @@ export class Pedidos {
  private esperaBusqueda?:ReturnType<typeof setTimeout>;
  private solicitud=0;
 
- protected puedeEditarPrecio(p:Pedido){return !p.entrega && ['Pendiente','En confección','Listo'].includes(p.estado);}
+ protected puedeEditarPrecio(p:Pedido){return !p.local && !p.entrega && ['Pendiente','En confección','Listo'].includes(p.estado);}
  protected readonly inicialesCliente=inicialesCliente;
  protected readonly detalleActivo=computed(()=>this.pedidos().find(p=>p.id===this.pedidoAbierto())??null);
  private anclaDetalle:HTMLElement|null=null;
@@ -86,7 +98,7 @@ export class Pedidos {
   }
  }
  protected puedeCambiarEstado(p:Pedido):boolean{
-  return this.auth.canManage('pedidos')&&(this.puedeMarcarListo(p)||p.estado==='Listo'&&p.saldo!==null);
+  return !p.local&&this.auth.canManage('pedidos')&&(this.puedeMarcarListo(p)||p.estado==='Listo'&&p.saldo!==null);
  }
  protected puedeMarcarListo(p:Pedido):boolean{return ['Pendiente','En confección'].includes(p.estado);}
  protected abrirMenuEstado(p:Pedido,event:MouseEvent):void{
@@ -185,7 +197,23 @@ export class Pedidos {
  protected tituloMovimiento(accion:string){
   return accion==='confeccion'?'Pasar a confección':accion==='listo'?'Marcar como listo':accion==='entrega'?'Registrar entrega':'Registrar abono';
  }
- protected readonly pedidos=signal<Pedido[]>([]);
+ private readonly pedidosServidor=signal<Pedido[]>([]);
+ protected readonly pedidos=computed(()=>{
+  const rows=this.offline.pending().filter(r=>!r.issue&&r.path.endsWith('/movimientos'));
+  const local=this.pagina()===1?this.pedidosLocalesFiltrados():[];
+  return [...local,...this.pedidosServidor().map(p=>{
+   let view=p;
+   for(const row of rows){
+    if(!row.path.endsWith('/'+p.id+'/movimientos'))continue;
+    const action=row.body['accion'];
+    const estado=action==='confeccion'?'En confección':action==='listo'?'Listo':action==='entrega'?'Entregado':view.estado;
+    const paid=Number(row.body['monto']??0);
+    const saldo=paid>0&&view.saldo!==null?(Math.max(0,Number(view.saldo)-paid)).toFixed(2):view.saldo;
+    view={...view,estado,saldo,...(action==='entrega'?{entrega:String(row.body['fecha_pago_local']??'')}:{} )};
+   }
+   return view;
+  })];
+ });
  protected readonly siguiente=signal<string|null>(null);
  protected readonly error=signal('');
  protected readonly errorCarga=signal(false);
@@ -198,7 +226,11 @@ export class Pedidos {
  constructor(){
   inject(DestroyRef).onDestroy(()=>{clearTimeout(this.esperaBusqueda);this.solicitud++;});
   this.cargar();
-  if(this.id && this.auth.canManage('pedidos')){
+  let sales=this.offline.saleSync();
+  effect(()=>{const n=this.offline.saleSync();if(n!==sales){sales=n;untracked(()=>this.cargar());}});
+  let synced=this.offline.orderSync();
+  effect(()=>{const n=this.offline.orderSync();if(n!==synced){synced=n;untracked(()=>this.cargar());}});
+  if(this.id && !this.id.startsWith('local-') && this.auth.canManage('pedidos')){
    this.http.get<{medidas:{id:string;fecha:string|null}[]}>(environment.apiUrl+'/medidas-clientes/'+this.id).subscribe({next:r=>this.medidas.set(r.medidas),error:()=>this.error.set('No se pudieron consultar las medidas del cliente.')});
   }
   this.http.get<{productos:Producto[];tipos:{id:string;nombre:string}[]}>(this.base+'/catalogo').subscribe({next:r=>{this.productos.set(r.productos);this.tipos.set(r.tipos);},error:()=>this.error.set('No se pudo consultar el catálogo.')});
@@ -212,13 +244,13 @@ export class Pedidos {
   });
  }
  protected aMedida(p:Pedido){return p.modalidad==='a_medida'||/^sobre medidas?$/i.test(p.talla?.trim()||'');}
- protected puedeMover(p:Pedido){return this.puedeMarcarListo(p)||p.estado==='Listo'&&p.saldo!==null||p.estado==='Entregado'&&(this.saldo(p)??0)>0;}
+ protected puedeMover(p:Pedido){return !p.local&&(this.puedeMarcarListo(p)||p.estado==='Listo'&&p.saldo!==null||p.estado==='Entregado'&&(this.saldo(p)??0)>0);}
  protected async buscarClientes(term:string){
   const seq=++this.clientSearch;
   this.coincidencias.set([]);this.mensajeClientes.set('');
   if(term.trim().length<2)return;
   try{
-   const r=await this.clientes.search(term.trim());
+   const r=(await this.clientes.search(term.trim())).filter(c=>c.id>0);
    if(seq===this.clientSearch){this.coincidencias.set(r.slice(0,8));if(!r.length)this.mensajeClientes.set('No se encontraron clientes.');}
   }catch{if(seq===this.clientSearch)this.mensajeClientes.set('No se pudieron buscar clientes.');}
  }
@@ -234,11 +266,15 @@ export class Pedidos {
   if(desde)params['desde']=desde;
   if(this.fechaFiltro())params['fecha']=this.fechaFiltro();
   const pedido=this.enfocado();
+  if(this.id?.startsWith('local-')||pedido?.startsWith('local-')){
+   this.nombre.set(this.pedidosLocalesFiltrados()[0]?.cliente??'');
+   this.pedidosServidor.set([]);this.cargando.set(false);this.siguiente.set(null);return;
+  }
   if(pedido)params['pedido']=pedido;
   if(this.consulta().trim())params['buscar']=this.consulta().trim();
   if(this.estadoFiltro())params['estado']=this.estadoFiltro();
   this.http.get<{cliente:string|null;pedidos:Pedido[];siguiente:string|null;total?:number;pagina?:number;conteos?:{estado:string;cantidad:number}[]}>(this.endpoint,{params}).subscribe({
-   next:r=>{if(solicitud!==this.solicitud)return;this.total.set(r.total??0);this.conteos.set(r.conteos??[]);if(r.pagina)this.pagina.set(r.pagina);this.nombre.set(r.cliente||'');this.pedidos.set(desde?[...this.pedidos(),...r.pedidos]:r.pedidos);this.siguiente.set(r.siguiente);this.cargando.set(false);},
+   next:r=>{if(solicitud!==this.solicitud)return;this.total.set(r.total??0);this.conteos.set(r.conteos??[]);if(r.pagina)this.pagina.set(r.pagina);this.nombre.set(r.cliente||'');this.pedidosServidor.set(desde?[...this.pedidosServidor(),...r.pedidos]:r.pedidos);this.siguiente.set(r.siguiente);this.cargando.set(false);},
    error:()=>{if(solicitud!==this.solicitud)return;this.errorCarga.set(true);this.error.set('No se pudieron consultar los pedidos.');this.cargando.set(false);}
   });
  }
@@ -251,7 +287,7 @@ export class Pedidos {
   this.http.post<{notificacion?:{enviado:boolean;motivo?:string}}>(url,{...data,operacion}).subscribe({
    next:r=>{this.claves.delete(clave);form?.reset();alGuardar?.();if(url===this.endpoint){this.producto.set(null);this.modalidad.set('talla');}this.guardando.set(false);this.estado.set(msg+(r.notificacion?.enviado?' Correo enviado al cliente.':''));
     this.avisoCorreo.set(r.notificacion?.enviado===false?r.notificacion.motivo??'No se pudo enviar el correo.':'');this.cargar();},
-   error:(e:HttpErrorResponse)=>{this.guardando.set(false);if(e.status>=400&&e.status<500)this.claves.delete(clave);this.error.set(typeof e.error?.error==='string'?e.error.error:'No se pudo confirmar. Revisa el pedido antes de repetir.');}
+   error:(e:HttpErrorResponse)=>{this.guardando.set(false);if(isOfflinePending(e)){this.claves.delete(clave);form?.reset();alGuardar?.();this.estado.set(pendingMessage);return;}if(e.status>=400&&e.status<500)this.claves.delete(clave);this.error.set(typeof e.error?.error==='string'?e.error.error:'No se pudo confirmar. Revisa el pedido antes de repetir.');}
   });
  }
  protected guardar(form:HTMLFormElement){
@@ -279,7 +315,7 @@ export class Pedidos {
 
  private enviarMovimiento(pedido:Pedido,accion:string,monto:string,metodo:string,form:HTMLFormElement|null):void{
   this.enviar(this.base+'/clientes/'+pedido.cliente_id+'/'+pedido.id+'/movimientos',form,
-   {accion,monto,metodo:Number(monto)>0?metodo:undefined},accion==='listo'?'Pedido marcado como listo.':accion==='confeccion'?'Pedido en confección.':'Pedido actualizado.',
+   {accion,monto,estado_esperado:pedido.estado,metodo:Number(monto)>0?metodo:undefined,...(Number(monto)>0&&this.saldo(pedido)!==null?{saldo_esperado:this.saldo(pedido)!.toFixed(2)}:{})},accion==='listo'?'Pedido marcado como listo.':accion==='confeccion'?'Pedido en confección.':'Pedido actualizado.',
    ()=>this.movimientos.update(m=>{const copia={...m};delete copia[pedido.id];return copia;}));
  }
 }

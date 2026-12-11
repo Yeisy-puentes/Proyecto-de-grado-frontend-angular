@@ -24,6 +24,10 @@ export class CatalogService {
     return this.loading;
   }
 
+  repairStatus(id: number): RepairStatus | undefined {
+    return (Object.keys(this.statusIds()) as RepairStatus[]).find(status => this.statusIds()[status] === id);
+  }
+
   async statusId(status: RepairStatus): Promise<number> {
     await this.ensureLoaded();
     const id = this.statusIds()[status];

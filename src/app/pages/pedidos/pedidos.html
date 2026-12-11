@@ -53,9 +53,9 @@
               @else if(!errorCarga()){
                 @for(p of pedidos();track p.id){
                   @let abierto = pedidoAbierto()===p.id;
-                  <tr [class.pedido-seleccionado]="abierto" class="pedido-fila-detalle" (click)="abrirDetalle(p)">
+                  <tr [attr.data-testid]="p.local ? 'pedido-local-gestion' : null" [class.pedido-seleccionado]="abierto" class="pedido-fila-detalle" (click)="abrirDetalle(p)">
 
-                    <td><strong class="u-text-navy">#{{p.numero}}</strong><div class="u-text-sm u-text-muted">{{p.cliente}}</div></td>
+                    <td><strong class="u-text-navy">{{p.numero ? '#'+p.numero : 'Pedido'}}</strong> @if(p.local){<app-sync-indicator [issue]="p.issue" />}<div class="u-text-sm u-text-muted">{{p.cliente}}</div></td>
                     <td><strong>{{p.producto || 'Producto sin nombre'}}</strong><div class="u-text-sm u-text-muted">{{aMedida(p) ? 'Sobre medidas' : (p.talla || 'Sin talla')}} @if(p.cantidad!=null){ · {{p.cantidad}} un. }</div></td>
                     <td>{{(p.prevista | date:'mediumDate':'+0000') || 'Sin fecha'}} @if(p.hora){<div class="u-text-sm u-text-muted">{{p.hora | time12}}</div>}</td>
                     <td (click)="$event.stopPropagation()">
@@ -91,7 +91,7 @@
           </table>
         </div>
       </div>
-      <app-pagination [total]="total()" [pageSize]="pageSize()" [elegirTamano]="true" (pageSizeChange)="preferenciaPagina.elegir($event); cambiarPagina(1)" [page]="pagina()" (pageChange)="cambiarPagina($event)" [scrollAnchor]="gestionPedidos" />
+      <app-pagination [total]="totalVisible()" [pageSize]="pageSize()" [elegirTamano]="true" (pageSizeChange)="preferenciaPagina.elegir($event); cambiarPagina(1)" [page]="pagina()" (pageChange)="cambiarPagina($event)" [scrollAnchor]="gestionPedidos" />
     </section>
   } @else {
   <section class="u-stack-4" aria-labelledby="pedidos-registro">
@@ -101,7 +101,7 @@
     @for (p of pedidos(); track p.id) {
       <article class="card card--bordered ficha">
         <div class="encabezado orden">
-          <div><h4 class="u-font-bold">Pedido #{{p.numero}} · {{p.producto || 'Producto sin nombre'}}</h4><p class="u-text-sm">@if(p.referencia){ {{p.referencia}} · }{{aMedida(p) ? 'Sobre medidas' : (p.talla || 'Talla sin registrar')}} · Cantidad {{p.cantidad ?? 'sin registrar'}}</p></div>
+          <div><h4 class="u-font-bold">Pedido@if(p.numero){ #{{p.numero}} } · {{p.producto || 'Producto sin nombre'}}</h4><p class="u-text-sm">@if(p.referencia){ {{p.referencia}} · }{{aMedida(p) ? 'Sobre medidas' : (p.talla || 'Talla sin registrar')}} · Cantidad {{p.cantidad ?? 'sin registrar'}}</p></div>
           <ng-container [ngTemplateOutlet]="estadoPedido" [ngTemplateOutletContext]="{$implicit:p}" />
         </div>
         <div class="card-pad u-stack-4"><ng-container [ngTemplateOutlet]="detallePedido" [ngTemplateOutletContext]="{$implicit:p}" /></div>
@@ -118,7 +118,7 @@
     (keydown.escape)="cerrarDetalle()">
     <header class="pedido-lateral-cabecera">
       <div>
-        <h3 class="u-text-navy u-font-bold">#{{p.numero}}</h3>
+        <h3 class="u-text-navy u-font-bold">{{p.numero ? '#'+p.numero : 'Pedido'}} @if(p.local){<app-sync-indicator [issue]="p.issue" />}</h3>
         <ng-container [ngTemplateOutlet]="estadoPedido" [ngTemplateOutletContext]="{$implicit:p}" />
       </div>
       <button id="cerrar-detalle-pedido" type="button" class="modal__close" aria-label="Cerrar detalle" (click)="cerrarDetalle()">
@@ -201,7 +201,7 @@
               <section class="detalle-seccion u-stack-3" [attr.aria-labelledby]="'medidas-'+p.id">
                 <div class="orden">
                   <div><h5 class="u-font-bold u-text-navy" [id]="'medidas-'+p.id">Medidas del pedido</h5>
-                    @if (p.toma) { <p class="u-text-sm u-text-muted">Toma #{{p.medida}} · {{(p.fecha_medida | date:'longDate':'+0000') || 'Fecha sin registrar'}}</p> }
+                    @if (p.toma) { <p class="u-text-sm u-text-muted">Toma@if(!p.medida?.startsWith('local-')){ #{{p.medida}} } · {{(p.fecha_medida | date:'longDate':'+0000') || 'Fecha sin registrar'}}</p> }
                   </div>
                   <a class="btn btn--ghost btn--sm" [routerLink]="['/clientes',p.cliente_id,'medidas']">Ver historial de medidas</a>
                 </div>
@@ -255,7 +255,7 @@
           @for (a of p.pagos; track a.id) {
             <div class="pago"><span>{{a.clase==='entrega'?'Pago de entrega':'Abono'}} · {{(a.fecha | date:'mediumDate':'+0000') || 'Sin fecha'}} · {{a.metodo || 'Sin método'}}</span><strong>{{a.monto | currency:'COP':'$':'1.0-2'}}</strong></div>
           } @empty { <p class="u-text-sm u-text-muted">No hay pagos registrados.</p> }
-          @if (auth.canManage('pedidos') && p.estado !== 'Entregado' && p.estado !== 'Archivado' && p.estado !== 'Dado de baja') {
+          @if (!p.local && auth.canManage('pedidos') && p.estado !== 'Entregado' && p.estado !== 'Archivado' && p.estado !== 'Dado de baja') {
             <app-baja-trabajo tipo="pedido" [referencia]="p.id" (aplicado)="cargar()" />
           }
           @if (auth.canManage('pedidos') && puedeMover(p)) {

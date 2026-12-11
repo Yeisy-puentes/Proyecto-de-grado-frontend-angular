@@ -1,6 +1,6 @@
 import { Injectable, signal } from '@angular/core';
 
-export type ToastType = 'success' | 'error' | 'info';
+export type ToastType = 'success' | 'error' | 'info' | 'warning';
 
 export interface Toast {
   id: number;
@@ -13,7 +13,7 @@ export interface Toast {
 }
 
 /** Cuánto dura cada tipo en pantalla antes de cerrarse sola. */
-const DURATION: Record<ToastType, number> = { success: 1000, info: 1000, error: 1000 };
+const DURATION: Record<ToastType, number> = { success: 1000, info: 1000, error: 1000, warning: 4000 };
 /** Máximo de alertas a la vez; si llegan más, se quita la más antigua. */
 const MAX_TOASTS = 4;
 
@@ -40,6 +40,10 @@ export class ToastService {
 
   info(message: string): void {
     this.show('info', message);
+  }
+
+  warning(message: string): void {
+    this.show('warning', message);
   }
 
   dismiss(id: number): void {

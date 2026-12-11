@@ -83,6 +83,7 @@ export interface ApiArregloInput {
   valor: number;
   id_cliente: number;
   id_estado?: number;
+  cliente_operacion?: string;
   /** Solo al crear: el backend guarda el arreglo y el abono en una sola transacción. */
   abono_inicial?: { monto: number; id_tipo_pago: number };
 }

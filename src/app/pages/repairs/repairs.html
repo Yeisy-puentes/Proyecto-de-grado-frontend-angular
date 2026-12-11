@@ -84,15 +84,16 @@
           </tr>
         </thead>
         <tbody #rowsBody>
-          @for (repair of pagedRepairs(); track repair.id) {
+          @for (repair of filasVisibles(); track repair.id) {
             @let alert = deliveryAlert(repair);
             <tr
               class="repair-row"
+              [attr.data-testid]="repair.local ? 'arreglo-local' : null"
               [class.is-selected]="detailRepair()?.id === repair.id"
               (click)="openDetail(repair, $event)"
               [class.row--overdue]="alert?.kind === 'overdue'" [class.row--today]="alert?.kind === 'today'" [class.row--debt]="hasDebt(repair)">
               <td class="cell-ref">
-                <div class="u-font-bold u-text-navy">{{ repair.code }}</div>
+                <div class="u-font-bold u-text-navy">{{ repair.code }} @if(repair.estadoLocal || repair.local){<app-sync-indicator [issue]="repair.estadoLocal?.issue || repair.local?.issue" />}</div>
                 <div class="u-truncate cell-client" [title]="repair.clientName">{{ repair.clientName }}</div>
               </td>
               <td class="u-truncate cell-description" [title]="repair.description">{{ repair.description }}</td>
@@ -120,13 +121,15 @@
                 }
               </td>
               <td class="cell-status">
-                @if (!repair.estadoVisible && repair.status !== 'dado_de_baja' && repair.status !== 'pendiente' && access.canManage('arreglos')) { <button
+                @if (opcionesEstado(repair).length) { <button
                   type="button"
                   class="status-trigger"
                   [class.is-open]="statusMenu()?.repair?.id === repair.id"
                   [disabled]="changingStatusId() === repair.id"
                   title="Cambiar estado"
                   aria-haspopup="menu"
+                  [attr.aria-label]="'Cambiar estado de ' + repair.code"
+                  [attr.aria-expanded]="statusMenu()?.repair?.id === repair.id"
                   (click)="toggleStatusMenu(repair, $event)"
                 >
                   @if (repair.estadoVisible) { <span class="badge">{{repair.estadoVisible}}</span> } @else { <app-status-badge [status]="repair.status" /> }
@@ -158,27 +161,30 @@
               </td>
               <td class="cell-actions text-right">
                 <div class="row-actions">
-                  @if (repair.balance > 0) {
+                  @if(repair.local){<button type="button" class="btn btn--sm btn--ghost" (click)="openLocalDetail(repair)">Ver detalle</button>}
+                  @if (!repair.local && repair.status !== 'pendiente' && repair.balance > 0) {
                     @if (!repair.estadoVisible && repair.status !== 'dado_de_baja' && access.canManage('arreglos')) { <button class="btn btn--icon btn--ghost btn-pay" [class.is-debt]="hasDebt(repair)" title="Registrar pago" type="button" (click)="openPayment(repair)">
                       <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="1" x2="12" y2="23"/><path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg>
                     </button> }
                   }
-                  @if (repair.status !== 'dado_de_baja' && access.canManage('arreglos')) { <button class="btn btn--icon btn--ghost" title="Editar" type="button" (click)="openEditRepair(repair)">
+                  @if (!repair.local && repair.status !== 'dado_de_baja' && access.canManage('arreglos')) { <button class="btn btn--icon btn--ghost" title="Editar" type="button" (click)="openEditRepair(repair)">
                     <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 3a2.83 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5z"/></svg>
                   </button> }
-                  @if (repair.status !== 'dado_de_baja' && access.canManage('arreglos')) { <button class="btn btn--icon btn--ghost" title="Eliminar" type="button" (click)="deleteRepair(repair)">
+                  @if (!repair.local && repair.status !== 'dado_de_baja' && access.canManage('arreglos')) { <button class="btn btn--icon btn--ghost" title="Eliminar" type="button" (click)="deleteRepair(repair)">
                     <svg width="18" height="18" class="icon-danger" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/><line x1="10" y1="11" x2="10" y2="17"/><line x1="14" y1="11" x2="14" y2="17"/></svg>
                   </button> }
                 </div>
               </td>
             </tr>
           } @empty {
+            @if (!pendingRepairs().length) {
             <tr>
               <!-- Sin resultados: el relleno se reparte arriba y abajo para centrar el mensaje -->
               <td colspan="6" class="empty-row" [style.padding-block]="'calc(var(--space-8) + ' + fillHeight() / 2 + 'px)'">
                 {{ loading() ? 'Cargando arreglos...' : 'No se encontraron arreglos con los filtros actuales.' }}
               </td>
             </tr>
+            }
           }
           @if (fillHeight() > 0 && pagedRepairs().length) {
             <tr class="fill-row" aria-hidden="true"><td colspan="6" [style.height.px]="fillHeight()"></td></tr>
@@ -198,7 +204,7 @@
   <aside class="drawer" role="dialog" [attr.aria-label]="'Detalle del arreglo ' + repair.code">
     <header class="drawer__header">
       <div>
-        <p class="drawer__code">{{ repair.code }}</p>
+        <p class="drawer__code">{{ repair.code }} @if(repair.local; as local){ <app-sync-indicator [issue]="local.issue" /> }</p>
         <div class="u-flex u-items-center u-gap-2 u-mt-1">
           @if (repair.estadoVisible) { <span class="badge">{{repair.estadoVisible}}</span> } @else { <app-status-badge [status]="repair.status" /> }
           @if (deliveryAlert(repair); as alert) {
@@ -215,6 +221,7 @@
       <!-- Cliente -->
       <section class="drawer-section">
         <h4 class="drawer-section__title">Cliente</h4>
+        @if (access.canView('clientes') && repair.clientId > 0) {
         <a class="client-card" [routerLink]="['/clientes', repair.clientId]" title="Ver detalle del cliente">
           <span class="client-card__avatar" aria-hidden="true">{{ inicialesCliente(repair.clientName) }}</span>
           <span class="u-flex-1">
@@ -229,6 +236,7 @@
           </span>
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg>
         </a>
+        } @else { <p>{{ repair.clientName }}</p> }
       </section>
 
       <!-- Descripción -->
@@ -284,12 +292,14 @@
               </button> }
             </li>
           } @empty {
-            <li class="payment-history__empty">Aún no hay pagos registrados.</li>
+            @if(repair.local && repair.paid > 0){<li><span>Abono inicial</span><strong>{{repair.paid | cop}}</strong></li>}
+            @else{<li class="payment-history__empty">Aún no hay pagos registrados.</li>}
           }
         </ul>
       </section>
     </div>
 
+    @if (!repair.local) {
     <footer class="drawer__footer">
       <app-editar-precio tipo="arreglo" [referencia]="repair.id" [actual]="repair.cost"
   [activo]="!repair.estadoVisible && !repair.fechaRealEntrega && (repair.status === 'pendiente' || repair.status === 'en_proceso' || repair.status === 'listo')" (aplicado)="refrescarPrecio(repair.id)" />
@@ -308,6 +318,7 @@
         Editar
       </button> }
     </footer>
+    }
   </aside>
 }
 
@@ -315,7 +326,7 @@
 @if (statusMenu(); as menu) {
   <div class="status-menu" role="menu" [style.top.px]="menu.top" [style.left.px]="menu.left" (click)="$event.stopPropagation()">
     <p class="status-menu__title">Cambiar estado de {{ menu.repair.code }}</p>
-    @for (status of statuses; track status) {
+    @for (status of opcionesEstado(menu.repair); track status) {
       <button
         type="button"
         role="menuitem"
@@ -327,7 +338,7 @@
         {{ status === 'entregado' && status !== menu.repair.status ? 'Entregar' : statusLabels[status] }}
         @if (status === menu.repair.status) {
           <svg class="status-menu__check" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
-        } @else if (status === 'listo') {
+        } @else if (status === 'listo' && puedeNotificarEstado(menu.repair)) {
           <span class="status-menu__hint">avisa por correo</span>
         } @else if (status === 'entregado') {
           <span class="status-menu__hint">ir al cliente</span>
@@ -445,7 +456,7 @@
                     <div class="suggestions-box__header">
                       <p>{{ searchingClients() ? 'Buscando...' : clientSuggestions().length === 1 ? '1 coincidencia encontrada' : clientSuggestions().length + ' coincidencias encontradas' }}</p>
                     </div>
-                    @for (client of clientSuggestions(); track client.id) {
+                    @for (client of clientSuggestions(); track client.operacionLocal || client.id) {
                       <button type="button" class="suggestion-item" (click)="selectClient(client)">
                         <p class="suggestion-item__name">{{ client.name }}</p>
                         <div class="suggestion-item__meta">
@@ -535,7 +546,7 @@
           <div class="u-col-span-2 form-row form-row--2">
             <div class="field">
               <label for="repair-delivery-date">Fecha de Entrega Estimada @if (!editing()) { <span aria-hidden="true">*</span> }</label>
-              <input type="date" appFestivos id="repair-delivery-date" name="deliveryDate" class="input" [min]="editing()?.receivedDate || null" [required]="!editing()" [(ngModel)]="form.deliveryDate" #deliveryDateCtrl="ngModel" />
+              <input type="date" appFestivos id="repair-delivery-date" name="deliveryDate" class="input" [attr.min]="editing()?.receivedDate || null" [required]="!editing()" [(ngModel)]="form.deliveryDate" #deliveryDateCtrl="ngModel" />
             <app-field-error [control]="deliveryDateCtrl" [form]="f" />
             </div>
             <div class="field">

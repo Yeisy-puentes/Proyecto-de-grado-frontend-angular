@@ -8,6 +8,9 @@ export interface Client {
   phone: string;
   address: string;
   modifiedAt?: number;
+  operacionLocal?: string;
+  revisionLocal?: string;
+  syncLocal?: boolean;
 }
 
 /** Datos del formulario de cliente (sin id, lo asigna el backend). */
