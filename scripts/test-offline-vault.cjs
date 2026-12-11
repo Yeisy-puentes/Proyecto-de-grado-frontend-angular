@@ -38,7 +38,7 @@ async function main() {
             const tx=req.result.transaction('sealed-outbox','readonly');
             const get=tx.objectStore('sealed-outbox').getAll();
             tx.onabort=()=>{req.result.close();reject(tx.error)};
-            tx.oncomplete=()=>{req.result.close();resolve(get.result)};
+            tx.oncomplete=()=>{req.result.close();resolve(get.result.filter(row=>row.v===1))};
           };
         });`,
       resolveDir: resolve(__dirname, '..'),
@@ -205,7 +205,7 @@ async function main() {
     },fixture);
     const pair=generateKeyPairSync('rsa',{modulusLength:2048,publicKeyEncoding:{type:'spki',format:'pem'}});
     const recipient={id:'browser-fixture',publicKey:pair.publicKey};
-    const operation='1'.repeat(32), uploader='55', uploaderDevice='f'.repeat(32);
+    const operation='1'.repeat(32), followup='2'.repeat(32), uploader='55', uploaderDevice='f'.repeat(32);
     const writer=await afterRestart.evaluate(async ({identity,password,marker,recipient,operation})=>{
       const t=window.vaultTest, owner=identity.owner;
       await t.openVaultSession(owner,password);
@@ -226,18 +226,20 @@ async function main() {
       await t.openVaultSession(uploader,password,uploaderDevice);
       const admin=t.currentVault(uploader);
       const registration=await t.prepareDeviceRegistration(admin);
+      const priorBlocks=(await t.readDelegatedHeads(registration.device,uploader)).length===0;
       const protectedOwner=await t.allPending(identity.owner).then(()=>false,e=>e.constructor.name==='VaultLocked');
       const [envelope,...other]=await window.readOutbox();
       const challenge={device:envelope.device,owner:envelope.owner,operation:envelope.operation,
         uploader,issuedAt:Math.floor(Date.now()/1000),nonce:'a'.repeat(64)};
       const signature=await t.signDeviceChallenge(admin,challenge,envelope);
-      return {registration,protectedOwner,envelope,challenge,signature,other};
+      return {registration,protectedOwner,priorBlocks,envelope,challenge,signature,other};
     },{...fixture,uploader,uploaderDevice});
-    const {registration,protectedOwner,envelope,challenge,signature,other}=recovered;
+    const {registration,protectedOwner,priorBlocks,envelope,challenge,signature,other}=recovered;
     assert.equal(registration.device,writer.device);
     assert.notEqual(registration.signing,writer.signing);
     assert.equal(registration.installation,writer.installation);
     assert.equal(protectedOwner,true);
+    assert.equal(priorBlocks,true);
     assert.deepEqual(other,[]);
     assert.ok(!JSON.stringify(envelope).includes(fixture.marker));
     const signedFields=[envelope.v,envelope.owner,envelope.device,envelope.operation,envelope.keyId,
@@ -256,13 +258,35 @@ async function main() {
     decoder.setAAD(Buffer.from(JSON.stringify(aad)));decoder.setAuthTag(cipher.subarray(-16));
     assert.deepEqual(JSON.parse(Buffer.concat([decoder.update(cipher.subarray(0,-16)),decoder.final()])),
       {path:'/ventas-productos/clientes/37',method:'POST',body:{operacion:operation,observaciones:fixture.marker}});
-    const remaining=await adminPage.evaluate(async ({identity,password,operation})=>{
+    const ordering=await adminPage.evaluate(async ({identity,password,operation,followup,uploader,uploaderDevice})=>{
+      const t=window.vaultTest, owner=identity.owner;
+      await t.openVaultSession(owner,password);
+      // Simulated receipt of the pre-existing (non-delegable) client synchronization.
+      const older=(await t.allPending(owner)).find(row=>row.path==='/clientes');
+      await t.completeClient(older,37);
+      await t.queueOperation({owner,key:owner+':'+followup,path:'/pedidos-productos/clientes/37/18/movimientos',
+        title:'Abono ficticio',created:'2026-12-10T00:06:00Z',
+        body:{operacion:followup,accion:'abono',monto:'3000'}});
+      await t.openVaultSession(uploader,password,uploaderDevice);
+      const admin=t.currentVault(uploader), device=await t.registeredBrowser(admin);
+      const first=await t.readDelegatedHeads(device,uploader);
+      if(first[0]?.operation!==operation)throw new Error('El orden de la cola cambió.');
+      await t.acknowledgeDelegated({...first[0],signature:'otro-sobre'});
+      if((await t.readDelegatedHeads(device,uploader))[0]?.operation!==operation)throw new Error('Acuse incorrecto aceptado.');
+      await t.acknowledgeDelegated(first[0]);
+      const next=await t.readDelegatedHeads(device,uploader);
+      await t.acknowledgeDelegated(next[0]);
+      return {first:first.map(x=>x.operation),next:next.map(x=>x.operation),left:(await t.readDelegatedHeads(device,uploader)).length};
+    },{...fixture,operation,followup,uploader,uploaderDevice});
+    assert.deepEqual(ordering,{first:[operation],next:[followup],left:0});
+    const remaining=await adminPage.evaluate(async ({identity,password,operation,followup})=>{
       const t=window.vaultTest;
       await t.openVaultSession(identity.owner,password);
       await t.completeOperation(identity.owner+':'+operation);
+      await t.completeOperation(identity.owner+':'+followup);
       return {remaining:(await t.allPending(identity.owner)).map(x=>x.path),outbox:(await window.readOutbox()).length};
-    },{...fixture,operation});
-    assert.deepEqual(remaining,{remaining:['/clientes'],outbox:0});
+    },{...fixture,operation,followup});
+    assert.deepEqual(remaining,{remaining:[],outbox:0});
     console.log('Chromium: sobre recuperable tras reiniciar, caja ajena bloqueada y retiro atómico.');
     console.log('Chromium: reserva y cola atómicas, copia cifrada y desbloqueo tras reiniciar.');
   } finally {

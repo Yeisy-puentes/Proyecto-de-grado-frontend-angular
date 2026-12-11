@@ -127,6 +127,7 @@ export function delegableOperation(row: Pending) {
   const isPayment=/^\/pedidos-productos\/clientes\/[1-9]\d{0,9}\/[1-9]\d{0,14}\/movimientos$/.test(row.path) && row.body['accion']==='abono';
   if (!isSale&&!isPayment) return;
   const lines=row.body['lineas'];
+  if (encode(row.body).byteLength>46*1024) return;
   if (isSale && Array.isArray(lines) && lines.some(l=>typeof l?.medida==='string'&&l.medida.startsWith('local-'))) return;
   const operation=String(row.body['operacion']);
   if (row.key!==row.owner+':'+operation) throw new Error('Identidad de operación inválida.');
@@ -147,4 +148,10 @@ export async function queueSealer(vault: VaultSession) {
     return sealOperation({owner:vault.identity.owner,device:signing.value.device,operation,keyId:recipient.value.id},
       payload,destination,key);
   };
+}
+
+export async function registeredBrowser(vault:VaultSession) {
+  const stored=await readVaultRecord<StoredSigner>(vault.key,vault.identity,signerAddress);
+  if(!vaultSessionStillOpen(vault)||!stored)throw new VaultLocked();
+  return stored.value.device;
 }

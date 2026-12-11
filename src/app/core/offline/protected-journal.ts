@@ -43,9 +43,17 @@ export async function changeJournal<T>(vault:VaultSession, mutate:(value:Journal
     const {value,changed=true}=mutate(journal);
     if(!changed)return value;
     try {
-      const box=await mirror(vault,before,candidates(journal.pending));
+      const after=candidates(journal.pending);
+      const box=await mirror(vault,before,after);
+      const keys:string[]=[];
+      // Only publish an independent prefix. Never skip a legacy or dependent operation.
+      const byId=new Map(box.map(entry=>[entry.id,entry]));
+      for(const row of [...journal.pending].sort((a,b)=>a.created.localeCompare(b.created))){
+        if(row.issue||!after.has(row.key)||byId.has(row.key)&&!byId.get(row.key)?.envelope)break;
+        keys.push(row.key);
+      }
       await changeVaultRecords(vault.key,vault.identity,[{address,expected:stored?.version??null,value:journal}],
-        box,()=>vaultSessionStillOpen(vault));
+        box,()=>vaultSessionStillOpen(vault),{owner:vault.identity.owner,keys});
       return value;
     }catch(error) {
       if(!(error instanceof VaultWriteConflict)||attempt===7)throw error;

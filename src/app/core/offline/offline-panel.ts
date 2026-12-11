@@ -1,5 +1,6 @@
-import { Component, inject, signal } from '@angular/core';
+import { Component, inject, OnInit, signal } from '@angular/core';
 import { ConfirmService } from '../services/confirm.service';
+import { DelegatedSyncService } from './delegated-sync.service';
 import { OfflineService } from './offline.service';
 import { cantidadReservaValida, minimoReserva, maximoReserva } from './reserva-preferencias';
 
@@ -77,6 +78,21 @@ import { cantidadReservaValida, minimoReserva, maximoReserva } from './reserva-p
           </ul>
         }
       }
+      @if(permiteReenvio()&&delegated.canForward()){
+        <section class="reserve-settings u-stack-3" aria-labelledby="offline-relay-title">
+          <h3 id="offline-relay-title" class="u-font-bold u-text-navy">Reenviar cambios cifrados de este equipo</h3>
+          <p class="u-text-sm u-text-muted">Solo para superadministradores. No permite abrir los datos locales de otra cuenta.</p>
+          <form class="u-stack-3" (submit)="$event.preventDefault(); reenviar(claveReenvio)">
+            <label for="offline-relay-password" class="u-font-semibold">Confirma tu contraseña de Interfajas</label>
+            <input #claveReenvio id="offline-relay-password" class="input" type="password" autocomplete="current-password"
+              [disabled]="reenviando()" required />
+            <button type="submit" class="btn btn--outline btn--sm" [disabled]="reenviando()||!state.online()">
+              {{reenviando()?'Reenviando…':'Reenviar cambios'}}
+            </button>
+          </form>
+          @if(avisoReenvio()){<p role="status" class="u-text-sm">{{avisoReenvio()}}</p>}
+        </section>
+      }
       @if(state.message()){<p class="u-text-sm u-text-muted" role="status">{{state.message()}}</p>}
     </section>`,
   styles:[`
@@ -88,7 +104,27 @@ import { cantidadReservaValida, minimoReserva, maximoReserva } from './reserva-p
     .issue{display:block;color:#852824;margin:.2rem 0}
   `],
 })
-export class OfflinePanel {
+export class OfflinePanel implements OnInit {
+  protected readonly delegated=inject(DelegatedSyncService);
+  protected readonly permiteReenvio=signal(false);
+  protected readonly reenviando=signal(false);
+  protected readonly avisoReenvio=signal('');
+  ngOnInit(){void this.delegated.available().then(available=>this.permiteReenvio.set(available));}
+  protected async reenviar(input:HTMLInputElement){
+    if(!this.permiteReenvio()||this.reenviando()||!this.state.online()||!input.value)return;
+    const password=input.value;
+    input.value='';
+    this.reenviando.set(true);
+    try {
+      const {confirmed,pending}=await this.delegated.forward(password);
+      this.avisoReenvio.set(confirmed
+        ? `Cambios confirmados: ${confirmed}.`+(pending?' Quedan cambios que necesitan revisión.':'')
+        : pending?'No se confirmaron cambios. Pide a la cuenta que los registró que revise su cola.'
+          :'No se encontraron cambios que se puedan reenviar.');
+    } catch {
+      this.avisoReenvio.set('No se pudo confirmar el reenvío. Verifica tu contraseña y la conexión; los cambios no se borraron.');
+    } finally {this.reenviando.set(false);}
+  }
   protected readonly state=inject(OfflineService);
   protected readonly changing=signal(false);
   protected password='';

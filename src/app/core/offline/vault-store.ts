@@ -13,6 +13,7 @@ const DESCRIPTORS = 'vault-descriptors';
 const INSTALLATIONS = 'trusted-installations';
 const OUTBOX = 'sealed-outbox';
 export type OutboxMutation = { id:string; envelope?:Envelope };
+export type OutboxOrder = { owner:string; keys:string[] };
 export type VaultDescriptor = { owner: string; device: string; wrapped: WrappedVault };
 
 export class VaultWriteConflict extends Error {
@@ -77,7 +78,7 @@ Promise<VaultRevision<T>|undefined> {
  * A reservation edit and its pending operation can commit together or not at all.
  */
 export async function changeVaultRecords(key: CryptoKey, identity: VaultIdentity, mutations: readonly Mutation[],
-  outbox: readonly OutboxMutation[] = [], stillOpen: () => boolean = () => true) {
+  outbox: readonly OutboxMutation[] = [], stillOpen: () => boolean = () => true, order?:OutboxOrder) {
   if (new Set(outbox.map(x=>x.id)).size!==outbox.length || outbox.length>250) throw new Error('Lote de reenvío inválido.');
   if (mutations.length === 0 || mutations.length > 64) throw new Error('Lote local inválido.');
   const candidates = await Promise.all(mutations.map(async mutation => {
@@ -91,7 +92,7 @@ export async function changeVaultRecords(key: CryptoKey, identity: VaultIdentity
   const db = await connect();
   await new Promise<void>((resolve,reject) => {
     if (!stillOpen()) return reject(new Error('La copia cifrada se bloqueó.'));
-    const tx = db.transaction(outbox.length?[STORE_NAME,OUTBOX]:STORE_NAME,'readwrite',{durability:'strict'});
+    const tx = db.transaction((outbox.length||order)?[STORE_NAME,OUTBOX]:STORE_NAME,'readwrite',{durability:'strict'});
     const store = tx.objectStore(STORE_NAME);
     let conflict = false;
     let checked = 0;
@@ -114,6 +115,7 @@ export async function changeVaultRecords(key: CryptoKey, identity: VaultIdentity
           if (row.envelope) box.put(row.envelope,row.id);
           else box.delete(row.id);
         }
+        if (order) tx.objectStore(OUTBOX).put(order,'order:'+order.owner);
         for (const change of candidates) {
           if (change.row) store.put(change.row);
           else store.delete(change.id);
@@ -154,5 +156,47 @@ export async function browserInstallation(candidate: BrowserInstallation): Promi
     };
     tx.oncomplete = () => resolve(selected);
     tx.onabort = () => reject(tx.error ?? new Error('No se pudo guardar la identidad del equipo.'));
+  });
+}
+
+export async function readDelegatedHeads(device:string, sender:string):Promise<Envelope[]> {
+  const db=await connect();
+  return new Promise((resolve,reject)=>{
+    const tx=db.transaction(OUTBOX,'readonly'), store=tx.objectStore(OUTBOX);
+    const scan=store.openCursor(IDBKeyRange.bound('order:', 'order:\uffff'));
+    const heads:Envelope[]=[];
+    scan.onsuccess=()=>{
+      const cursor=scan.result;
+      if(!cursor)return;
+      const order=cursor.value as OutboxOrder;
+      if(order.owner!==sender){
+        const search=(index:number)=>{
+          const id=order.keys[index];
+          if(!id)return;
+          const envelope=store.get(id);
+          envelope.onsuccess=()=>{
+            const row=envelope.result as Envelope|{confirmed:true}|undefined;
+            if(!row)return; // Do not skip a pending row just because it lacks an envelope.
+            if('confirmed' in row)search(index+1);
+            else if(row.device===device&&row.owner===order.owner)heads.push(row);
+          };
+        };
+        search(0);
+      }
+      cursor.continue();
+    };
+    tx.oncomplete=()=>resolve(heads);
+    tx.onabort=()=>reject(tx.error);
+  });
+}
+
+export async function acknowledgeDelegated(envelope:Envelope) {
+  const db=await connect();
+  return new Promise<void>((resolve,reject)=>{
+    const tx=db.transaction(OUTBOX,'readwrite',{durability:'strict'}), store=tx.objectStore(OUTBOX);
+    const id=envelope.owner+':'+envelope.operation, check=store.get(id);
+    check.onsuccess=()=>{if(check.result?.signature===envelope.signature)store.put({confirmed:true},id);};
+    tx.oncomplete=()=>resolve();
+    tx.onabort=()=>reject(tx.error);
   });
 }
