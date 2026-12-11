@@ -1,7 +1,10 @@
+import { environment } from '../../../environments/environment';
+export const OFFLINE_AVAILABLE = !('offline' in environment) || environment.offline !== false;
 export const pendingMessage = 'Guardado correctamente.';
 const prefix = 'interfajas.sin-conexion.';
 export const cacheAge = 12 * 60 * 60 * 1000;
 export function offlineEnabled(owner: string): boolean {
+  if(!OFFLINE_AVAILABLE)return false;
   try { return localStorage.getItem(prefix + owner) === '1'; } catch { return false; }
 }
 export function setOfflineEnabled(owner: string, enabled: boolean): void {

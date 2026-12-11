@@ -1,3 +1,4 @@
+import { OFFLINE_AVAILABLE } from '../../core/offline/offline-policy';
 import { OfflinePanel } from '../../core/offline/offline-panel';
 import { OfflineService } from '../../core/offline/offline.service';
 import { PagosMasivos } from './pagos-masivos';
@@ -21,7 +22,7 @@ export class Configuracion {
   private readonly tabs = viewChild<ElementRef<HTMLElement>>('settingsTabs');
   constructor(){
     const router=inject(Router),state=inject(OfflineService);
-    effect(()=>{if(!state.online())void router.navigate(['/configuracion-sin-conexion'],{replaceUrl:true});});
+    effect(()=>{if(OFFLINE_AVAILABLE&&!state.online())void router.navigate(['/configuracion-sin-conexion'],{replaceUrl:true});});
     afterRenderEffect(() => {
       const nav = this.tabs()?.nativeElement;
       const id = this.selected();
@@ -37,7 +38,8 @@ export class Configuracion {
   protected readonly sections = computed(() => {
     const all = [{ id: 'correo', label: 'Correo' }, { id: 'facturas', label: 'Facturas y remisiones' },
       { id: 'usuarios', label: 'Usuarios' }, { id: 'roles', label: 'Roles y permisos' },
-      { id: 'pagos-masivos', label: 'Registrar pagos masivos' }, { id: 'sin-conexion', label: 'Uso sin conexión' }];
+      { id: 'pagos-masivos', label: 'Registrar pagos masivos' },
+      ...(OFFLINE_AVAILABLE?[{ id: 'sin-conexion', label: 'Uso sin conexión' }]:[])];
     const rol = this.auth.user()?.nombre_rol;
     if (rol === 'Superadministrador') return all;
     return all.filter(s => (s.id === 'sin-conexion' && this.auth.puedePrepararDispositivo()) || (s.id === 'facturas' && this.auth.canView('series-documentos')) ||

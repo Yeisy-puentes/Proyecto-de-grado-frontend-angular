@@ -1,5 +1,5 @@
 import { HttpErrorResponse } from '@angular/common/http';
-import { cacheAge, offlineEnabled } from '../offline/offline-policy';
+import { cacheAge, offlineEnabled, OFFLINE_AVAILABLE } from '../offline/offline-policy';
 import { purgeOperational } from '../offline/operational-store';
 import { currentVault,lockVaultSession } from '../offline/vault-session';
 import { prepareDeviceRegistration, saveQueueRecipient } from '../offline/device-credentials';
@@ -39,7 +39,7 @@ export class AuthService {
       res=await firstValueFrom(this.http.post<ApiLoginResponse>(environment.apiUrl+'/auth/login',
         {correo,contrasena},{timeout:7000}));
     }catch(error){
-      if(!this.isBrowser||!(error instanceof HttpErrorResponse)||![0,502,503,504].includes(error.status))throw error;
+      if(!OFFLINE_AVAILABLE||!this.isBrowser||!(error instanceof HttpErrorResponse)||![0,502,503,504].includes(error.status))throw error;
       const access=await unlockOfflineLogin(correo,contrasena);
       this.setLocalSession(access.user,access.confirmedAt);
       return;
@@ -53,7 +53,7 @@ export class AuthService {
 
   async enrollOffline(contrasena:string) {
     const user=this.userState();
-    if(!this.isBrowser||!user||!this.token()||!contrasena)throw new Error('Ingresa tu contraseña de Interfajas.');
+    if(!OFFLINE_AVAILABLE||!this.isBrowser||!user||!this.token()||!contrasena)throw new Error('Ingresa tu contraseña de Interfajas.');
     // The test server can offer this path only in the dedicated fixture environment.
     await firstValueFrom(this.http.get(environment.apiUrl+'/sin-conexion/copia/cifrado',{timeout:7000}));
     const res=await firstValueFrom(this.http.post<ApiLoginResponse>(environment.apiUrl+'/auth/login',
