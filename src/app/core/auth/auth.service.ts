@@ -2,7 +2,7 @@ import { HttpErrorResponse } from '@angular/common/http';
 import { cacheAge, offlineEnabled } from '../offline/offline-policy';
 import { purgeOperational } from '../offline/operational-store';
 import { currentVault,lockVaultSession } from '../offline/vault-session';
-import { prepareDeviceRegistration } from '../offline/device-credentials';
+import { prepareDeviceRegistration, saveQueueRecipient } from '../offline/device-credentials';
 import { accountUsesVault, recordVerifiedOfflineLogin, refreshOfflineGrant, unlockOfflineLogin, validLocalTime } from '../offline/offline-access';
 import { clearSnapshots } from '../offline/offline-db';
 import { inicialesCliente } from '../utils/iniciales-cliente';
@@ -65,7 +65,7 @@ export class AuthService {
     const vault=currentVault(String(user.sub));
     const url=environment.apiUrl+'/sin-conexion/copia/cifrado';
     // Older servers support the personal vault but do not advertise delegated submission.
-    const available=await firstValueFrom(this.http.get<{id:string}>(url+'/reenvio/llave',{timeout:7000}))
+    const available=await firstValueFrom(this.http.get<{id:string;publicKey:string}>(url+'/reenvio/llave',{timeout:7000}))
       .catch(error=>{
         if(error instanceof HttpErrorResponse&&error.status===404)return null;
         throw error;
@@ -74,6 +74,7 @@ export class AuthService {
       const registration=await prepareDeviceRegistration(vault);
       if (user.sub!==this.userState()?.sub)throw new Error('La cuenta cambió.');
       await firstValueFrom(this.http.post(url+'/equipos',{...registration,contrasena},{timeout:7000}));
+      await saveQueueRecipient(vault,available);
     }
     if (user.sub!==this.userState()?.sub)throw new Error('La cuenta cambió.');
     this.acceptOnlineLogin(res);

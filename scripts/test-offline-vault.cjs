@@ -3,6 +3,7 @@
 'use strict';
 
 const assert = require('node:assert/strict');
+const { generateKeyPairSync, createHash, verify, privateDecrypt, constants, createDecipheriv } = require('node:crypto');
 const { createServer } = require('node:http');
 const { mkdtemp, rm } = require('node:fs/promises');
 const { tmpdir } = require('node:os');
@@ -28,7 +29,18 @@ async function main() {
         import * as session from './src/app/core/offline/vault-session';
         import * as operational from './src/app/core/offline/operational-store';
         import * as snapshots from './src/app/core/offline/offline-db';
-        Object.assign(window, {vaultTest:{...crypto,...store,...session,...operational,...snapshots}});`,
+        import * as credentials from './src/app/core/offline/device-credentials';
+        Object.assign(window, {vaultTest:{...crypto,...store,...session,...operational,...snapshots,...credentials}});
+        window.readOutbox = () => new Promise((resolve,reject) => {
+          const req=indexedDB.open('interfajas-local-vault-v1');
+          req.onerror=()=>reject(req.error);
+          req.onsuccess=()=>{
+            const tx=req.result.transaction('sealed-outbox','readonly');
+            const get=tx.objectStore('sealed-outbox').getAll();
+            tx.onabort=()=>{req.result.close();reject(tx.error)};
+            tx.oncomplete=()=>{req.result.close();resolve(get.result)};
+          };
+        });`,
       resolveDir: resolve(__dirname, '..'),
     },
     bundle:true, write:false, platform:'browser',
@@ -191,6 +203,67 @@ async function main() {
         .then(()=>false,e=>e.message.includes('versión anterior'));
       if(!blocked || (await t.allPending(owner)).length!==1)throw new Error('El alta debe conservar los cambios previos.');
     },fixture);
+    const pair=generateKeyPairSync('rsa',{modulusLength:2048,publicKeyEncoding:{type:'spki',format:'pem'}});
+    const recipient={id:'browser-fixture',publicKey:pair.publicKey};
+    const operation='1'.repeat(32), uploader='55', uploaderDevice='f'.repeat(32);
+    const writer=await afterRestart.evaluate(async ({identity,password,marker,recipient,operation})=>{
+      const t=window.vaultTest, owner=identity.owner;
+      await t.openVaultSession(owner,password);
+      const vault=t.currentVault(owner);
+      const registration=await t.prepareDeviceRegistration(vault);
+      await t.saveQueueRecipient(vault,recipient);
+      await t.queueOperation({owner,key:owner+':'+operation,path:'/ventas-productos/clientes/37',title:'Venta ficticia',
+        created:'2026-12-10T00:05:00Z',body:{operacion:operation,observaciones:marker}});
+      if ((await t.allPending(owner)).filter(x=>x.body.operacion===operation).length!==1) throw new Error('Falta la operación.');
+      return registration;
+    },{...fixture,recipient,operation});
+    await context.close();
+    context = await chromium.launchPersistentContext(directory,options);
+    const adminPage=context.pages()[0];
+    await adminPage.goto(url);
+    const recovered=await adminPage.evaluate(async ({identity,password,uploader,uploaderDevice})=>{
+      const t=window.vaultTest;
+      await t.openVaultSession(uploader,password,uploaderDevice);
+      const admin=t.currentVault(uploader);
+      const registration=await t.prepareDeviceRegistration(admin);
+      const protectedOwner=await t.allPending(identity.owner).then(()=>false,e=>e.constructor.name==='VaultLocked');
+      const [envelope,...other]=await window.readOutbox();
+      const challenge={device:envelope.device,owner:envelope.owner,operation:envelope.operation,
+        uploader,issuedAt:Math.floor(Date.now()/1000),nonce:'a'.repeat(64)};
+      const signature=await t.signDeviceChallenge(admin,challenge,envelope);
+      return {registration,protectedOwner,envelope,challenge,signature,other};
+    },{...fixture,uploader,uploaderDevice});
+    const {registration,protectedOwner,envelope,challenge,signature,other}=recovered;
+    assert.equal(registration.device,writer.device);
+    assert.notEqual(registration.signing,writer.signing);
+    assert.equal(registration.installation,writer.installation);
+    assert.equal(protectedOwner,true);
+    assert.deepEqual(other,[]);
+    assert.ok(!JSON.stringify(envelope).includes(fixture.marker));
+    const signedFields=[envelope.v,envelope.owner,envelope.device,envelope.operation,envelope.keyId,
+      envelope.wrapped,envelope.iv,envelope.data,envelope.signature];
+    const digest=createHash('sha256').update(JSON.stringify(signedFields)).digest('hex');
+    assert.ok(verify('sha256',Buffer.from(JSON.stringify(['interfajas-device-proof',1,challenge.nonce,
+      challenge.issuedAt,writer.device,uploader,envelope.owner,operation,digest])),
+      {key:registration.signing,dsaEncoding:'ieee-p1363'},Buffer.from(signature,'base64url')));
+    const aad=['interfajas-queue',...signedFields.slice(0,5)];
+    assert.ok(verify('sha256',Buffer.from(JSON.stringify([...aad,...signedFields.slice(5,8)])),
+      {key:writer.signing,dsaEncoding:'ieee-p1363'},Buffer.from(envelope.signature,'base64url')));
+    const raw=privateDecrypt({key:pair.privateKey,padding:constants.RSA_PKCS1_OAEP_PADDING,oaepHash:'sha256'},
+      Buffer.from(envelope.wrapped,'base64url'));
+    const cipher=Buffer.from(envelope.data,'base64url');
+    const decoder=createDecipheriv('aes-256-gcm',raw,Buffer.from(envelope.iv,'base64url'));
+    decoder.setAAD(Buffer.from(JSON.stringify(aad)));decoder.setAuthTag(cipher.subarray(-16));
+    assert.deepEqual(JSON.parse(Buffer.concat([decoder.update(cipher.subarray(0,-16)),decoder.final()])),
+      {path:'/ventas-productos/clientes/37',method:'POST',body:{operacion:operation,observaciones:fixture.marker}});
+    const remaining=await adminPage.evaluate(async ({identity,password,operation})=>{
+      const t=window.vaultTest;
+      await t.openVaultSession(identity.owner,password);
+      await t.completeOperation(identity.owner+':'+operation);
+      return {remaining:(await t.allPending(identity.owner)).map(x=>x.path),outbox:(await window.readOutbox()).length};
+    },{...fixture,operation});
+    assert.deepEqual(remaining,{remaining:['/clientes'],outbox:0});
+    console.log('Chromium: sobre recuperable tras reiniciar, caja ajena bloqueada y retiro atómico.');
     console.log('Chromium: reserva y cola atómicas, copia cifrada y desbloqueo tras reiniciar.');
   } finally {
     await context?.close();

@@ -1,4 +1,4 @@
-import { openRecord, sealRecord, type Sealed, type VaultIdentity, type WrappedVault } from './offline-crypto';
+import { openRecord, sealRecord, type Sealed, type VaultIdentity, type WrappedVault, type Envelope } from './offline-crypto';
 
 type Store = 'copy' | 'snapshot' | 'pending' | 'reservation' | 'link' | 'device';
 export type Address = { store: Store; record: string };
@@ -11,6 +11,8 @@ const DB_NAME = 'interfajas-local-vault-v1';
 const STORE_NAME = 'sealed-records';
 const DESCRIPTORS = 'vault-descriptors';
 const INSTALLATIONS = 'trusted-installations';
+const OUTBOX = 'sealed-outbox';
+export type OutboxMutation = { id:string; envelope?:Envelope };
 export type VaultDescriptor = { owner: string; device: string; wrapped: WrappedVault };
 
 export class VaultWriteConflict extends Error {
@@ -22,10 +24,11 @@ export class VaultWriteConflict extends Error {
 let opening: Promise<IDBDatabase> | undefined;
 function connect(): Promise<IDBDatabase> {
   return opening ??= new Promise<IDBDatabase>((resolve, reject) => {
-    const req = indexedDB.open(DB_NAME, 3);
+    const req = indexedDB.open(DB_NAME, 4);
     req.onupgradeneeded = () => {
       const db = req.result;
       if (!db.objectStoreNames.contains(STORE_NAME)) db.createObjectStore(STORE_NAME,{keyPath:'id'});
+      if (!db.objectStoreNames.contains(OUTBOX)) db.createObjectStore(OUTBOX);
       if (!db.objectStoreNames.contains(INSTALLATIONS)) db.createObjectStore(INSTALLATIONS);
       if (!db.objectStoreNames.contains(DESCRIPTORS)) db.createObjectStore(DESCRIPTORS,{keyPath:'owner'});
     };
@@ -73,7 +76,9 @@ Promise<VaultRevision<T>|undefined> {
  * changes from earlier revisions and retries the business operation on a conflict.
  * A reservation edit and its pending operation can commit together or not at all.
  */
-export async function changeVaultRecords(key: CryptoKey, identity: VaultIdentity, mutations: readonly Mutation[]) {
+export async function changeVaultRecords(key: CryptoKey, identity: VaultIdentity, mutations: readonly Mutation[],
+  outbox: readonly OutboxMutation[] = [], stillOpen: () => boolean = () => true) {
+  if (new Set(outbox.map(x=>x.id)).size!==outbox.length || outbox.length>250) throw new Error('Lote de reenvío inválido.');
   if (mutations.length === 0 || mutations.length > 64) throw new Error('Lote local inválido.');
   const candidates = await Promise.all(mutations.map(async mutation => {
     const id = await storageId(identity,mutation.address);
@@ -85,7 +90,8 @@ export async function changeVaultRecords(key: CryptoKey, identity: VaultIdentity
   if (new Set(candidates.map(c => c.id)).size !== candidates.length) throw new Error('Registro local duplicado.');
   const db = await connect();
   await new Promise<void>((resolve,reject) => {
-    const tx = db.transaction(STORE_NAME,'readwrite',{durability:'strict'});
+    if (!stillOpen()) return reject(new Error('La copia cifrada se bloqueó.'));
+    const tx = db.transaction(outbox.length?[STORE_NAME,OUTBOX]:STORE_NAME,'readwrite',{durability:'strict'});
     const store = tx.objectStore(STORE_NAME);
     let conflict = false;
     let checked = 0;
@@ -95,6 +101,7 @@ export async function changeVaultRecords(key: CryptoKey, identity: VaultIdentity
     for (const candidate of candidates) {
       const request = store.get(candidate.id);
       request.onsuccess = () => {
+        if (!stillOpen()) {tx.abort();return;}
         const existing = request.result as Stored|undefined;
         if ((existing?.version ?? null) !== candidate.expected) {
           conflict = true;
@@ -102,6 +109,11 @@ export async function changeVaultRecords(key: CryptoKey, identity: VaultIdentity
           return;
         }
         if (++checked !== candidates.length) return;
+        for (const row of outbox) {
+          const box = tx.objectStore(OUTBOX);
+          if (row.envelope) box.put(row.envelope,row.id);
+          else box.delete(row.id);
+        }
         for (const change of candidates) {
           if (change.row) store.put(change.row);
           else store.delete(change.id);
