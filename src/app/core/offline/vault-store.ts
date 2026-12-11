@@ -1,6 +1,6 @@
 import { openRecord, sealRecord, type Sealed, type VaultIdentity, type WrappedVault } from './offline-crypto';
 
-type Store = 'copy' | 'snapshot' | 'pending' | 'reservation' | 'link';
+type Store = 'copy' | 'snapshot' | 'pending' | 'reservation' | 'link' | 'device';
 export type Address = { store: Store; record: string };
 type Stored = { id: string; version: string; sealed: Sealed };
 export type VaultRevision<T> = { version: string; value: T };
@@ -10,6 +10,7 @@ export type Mutation = { address: Address; expected: string | null; value: unkno
 const DB_NAME = 'interfajas-local-vault-v1';
 const STORE_NAME = 'sealed-records';
 const DESCRIPTORS = 'vault-descriptors';
+const INSTALLATIONS = 'trusted-installations';
 export type VaultDescriptor = { owner: string; device: string; wrapped: WrappedVault };
 
 export class VaultWriteConflict extends Error {
@@ -21,10 +22,11 @@ export class VaultWriteConflict extends Error {
 let opening: Promise<IDBDatabase> | undefined;
 function connect(): Promise<IDBDatabase> {
   return opening ??= new Promise<IDBDatabase>((resolve, reject) => {
-    const req = indexedDB.open(DB_NAME, 2);
+    const req = indexedDB.open(DB_NAME, 3);
     req.onupgradeneeded = () => {
       const db = req.result;
       if (!db.objectStoreNames.contains(STORE_NAME)) db.createObjectStore(STORE_NAME,{keyPath:'id'});
+      if (!db.objectStoreNames.contains(INSTALLATIONS)) db.createObjectStore(INSTALLATIONS);
       if (!db.objectStoreNames.contains(DESCRIPTORS)) db.createObjectStore(DESCRIPTORS,{keyPath:'owner'});
     };
     req.onerror = () => reject(req.error);
@@ -125,3 +127,20 @@ export const readVaultDescriptor = (owner: string) =>
 // add, never put: a racing enrollment must not overwrite the key protecting existing work.
 export const addVaultDescriptor = (descriptor: VaultDescriptor) =>
   descriptorTransaction('readwrite', s => s.add(descriptor));
+
+export type BrowserInstallation = { id: string; publicPem: string; key: CryptoKey };
+export async function browserInstallation(candidate: BrowserInstallation): Promise<BrowserInstallation> {
+  const db = await connect();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(INSTALLATIONS, 'readwrite', {durability:'strict'});
+    const store = tx.objectStore(INSTALLATIONS);
+    const current = store.get('current');
+    let selected: BrowserInstallation;
+    current.onsuccess = () => {
+      selected = current.result ?? candidate;
+      if (!current.result) store.add(candidate,'current');
+    };
+    tx.oncomplete = () => resolve(selected);
+    tx.onabort = () => reject(tx.error ?? new Error('No se pudo guardar la identidad del equipo.'));
+  });
+}

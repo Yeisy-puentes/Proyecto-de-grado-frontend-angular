@@ -81,7 +81,7 @@ export type Envelope = EnvelopeMeta & { v: 1; wrapped: string; iv: string; data:
 const header = (meta: EnvelopeMeta) =>
   ['interfajas-queue', 1, meta.owner, meta.device, meta.operation, meta.keyId];
 
-function base64url(raw: ArrayBuffer | Uint8Array<ArrayBuffer>) {
+export function base64url(raw: ArrayBuffer | Uint8Array<ArrayBuffer>) {
   const bytes = raw instanceof Uint8Array ? raw : new Uint8Array(raw);
   let binary = '';
   for (let offset = 0; offset < bytes.length; offset += 8192) {
