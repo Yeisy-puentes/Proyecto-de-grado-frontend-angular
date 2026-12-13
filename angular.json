@@ -64,7 +64,7 @@
                 }
               ]
             },
-            "azure": {
+            "estatico": {
               "budgets": [
                 {
                   "type": "initial",

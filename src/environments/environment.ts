@@ -1,4 +1,4 @@
-/** Configuración de producción (`ng build`). */
+/** Configuración de producción (`ng build`). La API se sirve en el mismo dominio, bajo /api. */
 export const environment = {
-  apiUrl: 'https://interfajas-backend-hyercmerbvathzd7.mexicocentral-01.azurewebsites.net/api',
+  apiUrl: '/api',
 };
