@@ -58,3 +58,5 @@ npm start          # abre http://localhost:4200
 - **Duvan Enrique Perdomo Orjuela**
 
 Estudiantes de Ingeniería de Software, FET.
+
+Con la asesoría técnica de [dfVargasDev](https://github.com/dfVargasDev), ingeniero guía del proyecto.
